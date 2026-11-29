@@ -846,7 +846,9 @@ Math.ceil(Math.min(usedTokens, model.max_position_embeddings, 1024 * memoryLimit
 
 ## 4. 与 blur 原型对照
 
-> blur 当前草案（`prototype/character-model` 分支上的 `prototypes/character-model/index.html`）：**CharacterCard 版本化模板 → CharacterProfile 不可变快照 → Session 绑定 profile + personaSnapshot + lorebookBindings；长期记忆默认 session-scoped；内嵌世界书在 profile 创建时复制。**
+> **2026-11-29 更新**：原型 v2 已按本文建议改为「世界书默认 pinned 引用 + fork 显式复制」「角色级 PinnedMemory + DiaryEntry」「账号定义 + 角色绑定 + 会话副本」。下表对照的是研究时的 v1 草案，保留它作为决策依据；v2 的当前形状以 `prototype/character-model` 分支上的原型为准。
+>
+> blur 研究时草案（`prototype/character-model` 分支上的 `prototypes/character-model/index.html`）：**CharacterCard 版本化模板 → CharacterProfile 不可变快照 → Session 绑定 profile + personaSnapshot + lorebookBindings；长期记忆默认 session-scoped；内嵌世界书在 profile 创建时复制。**
 
 | # | blur 草案 | Tipsy 的证据 | 判断 | 对 schema 的具体建议 |
 |---|---|---|---|---|
