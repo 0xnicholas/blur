@@ -1,0 +1,2460 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>原型 · 角色系统数据模型</title>
+<style>
+  :root {
+    --paper: #f6f1e8;
+    --panel: #fffdf8;
+    --panel-2: #fbf7ef;
+    --ink: #27221c;
+    --muted: #786e61;
+    --line: #ded4c5;
+    --line-strong: #c9bcaa;
+    --accent: #a94f2f;
+    --accent-soft: #f3e2d8;
+    --accent-ink: #7d361f;
+    --ok: #3f6b4f;
+    --ok-soft: #e6efe7;
+    --warn: #8a621c;
+    --warn-soft: #f7ecd4;
+    --err: #963c32;
+    --err-soft: #f6e1dd;
+    --radius: 16px;
+    --shadow: 0 1px 0 rgba(39, 34, 28, .04), 0 10px 30px rgba(39, 34, 28, .045);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    color: var(--ink);
+    background:
+      radial-gradient(circle at 12% 0%, rgba(169, 79, 47, .07), transparent 34rem),
+      radial-gradient(circle at 88% 8%, rgba(63, 107, 79, .055), transparent 30rem),
+      var(--paper);
+    font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+    font-size: 15px;
+    line-height: 1.65;
+  }
+  h1, h2, h3, h4 {
+    font-family: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", Georgia, serif;
+    font-weight: 600;
+    letter-spacing: .01em;
+    margin: 0;
+  }
+  p { margin: 0; }
+  code, pre, .mono {
+    font-family: "SFMono-Regular", "Cascadia Code", "Noto Sans Mono", Menlo, Consolas, monospace;
+    font-size: .86em;
+  }
+  button { font: inherit; }
+  [hidden] { display: none !important; }
+
+  .wrap { width: min(1180px, calc(100% - 40px)); margin: 0 auto; }
+  .hero { padding: 64px 0 28px; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 12px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--accent); font-weight: 650;
+  }
+  .eyebrow::before { content: ""; width: 24px; height: 1px; background: var(--accent); }
+  .hero h1 { margin-top: 14px; font-size: clamp(2rem, 4.6vw, 3.5rem); line-height: 1.12; max-width: 900px; }
+  .hero .lede { margin-top: 18px; max-width: 760px; color: #4e453a; font-size: 17px; }
+  .hero .question {
+    margin-top: 24px; padding: 18px 20px; max-width: 900px;
+    background: rgba(255, 253, 248, .72); border: 1px solid var(--line);
+    border-left: 3px solid var(--accent); border-radius: 4px 12px 12px 4px;
+  }
+  .hero .question strong { color: var(--accent-ink); }
+  .hero .draft {
+    margin-top: 14px; display: inline-block; padding: 5px 10px;
+    background: var(--warn-soft); color: var(--warn); border-radius: 999px;
+    font-size: 12px; font-weight: 650;
+  }
+
+  .view-tabs {
+    display: flex; gap: 2px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--line-strong); margin-top: 10px;
+  }
+  .view-tabs button {
+    appearance: none; border: 0; background: transparent; color: var(--muted);
+    padding: 12px 14px 11px; cursor: pointer; border-bottom: 2px solid transparent;
+    font-size: 14px; font-weight: 600;
+  }
+  .view-tabs button:hover { color: var(--ink); }
+  .view-tabs button.active { color: var(--accent-ink); border-bottom-color: var(--accent); }
+
+  main { padding: 26px 0 80px; }
+  .view { animation: fade .18s ease-out; }
+  @keyframes fade { from { opacity: .55; } to { opacity: 1; } }
+
+  .explorer {
+    display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(300px, .82fr);
+    gap: 18px; align-items: start;
+  }
+  @media (max-width: 980px) { .explorer { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 22px;
+  }
+  .panel + .panel { margin-top: 18px; }
+  .panel-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+    margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line);
+  }
+  .panel-head h2 { font-size: 22px; }
+  .panel-head .sub, .hint { color: var(--muted); font-size: 13px; }
+  .hint { line-height: 1.55; }
+
+  .activity { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+  .activity-item {
+    display: flex; gap: 9px; align-items: flex-start;
+    padding: 8px 10px; border-radius: 9px; background: var(--panel-2);
+    font-size: 13px; border: 1px solid transparent;
+  }
+  .activity-item .mark {
+    flex: 0 0 auto; font-size: 10px; font-weight: 750; letter-spacing: .06em;
+    padding: 2px 5px; border-radius: 4px; margin-top: 1px;
+  }
+  .activity-item.ok .mark { color: var(--ok); background: var(--ok-soft); }
+  .activity-item.warn .mark { color: var(--warn); background: var(--warn-soft); }
+  .activity-item.error .mark { color: var(--err); background: var(--err-soft); }
+  .activity-item.error { border-color: #ecd0cb; }
+
+  .import-report {
+    margin: 0 0 18px; padding: 13px 15px; border: 1px dashed var(--line-strong);
+    border-radius: 11px; background: #fffcf5;
+  }
+  .import-report summary { cursor: pointer; font-weight: 650; font-size: 13px; color: var(--accent-ink); }
+  .import-report ul { margin: 9px 0 0; padding-left: 18px; color: #594e41; font-size: 12.5px; }
+  .import-report li + li { margin-top: 3px; }
+  .import-report .warn-line { margin-top: 8px; }
+
+  .state-section { margin-top: 18px; }
+  .state-section:first-of-type { margin-top: 0; }
+  .state-section > h3 {
+    font-size: 13px; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--muted); margin: 0 0 9px; font-family: inherit; font-weight: 650;
+  }
+  .entity-list { display: flex; flex-direction: column; gap: 10px; }
+  .entity {
+    border: 1px solid var(--line); border-radius: 12px; padding: 14px 15px;
+    background: linear-gradient(180deg, #fffefa, #fdfaf3);
+  }
+  .entity-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; margin-bottom: 10px; }
+  .entity h4 { font-size: 18px; line-height: 1.3; }
+  .entity .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .badges { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+  .badge {
+    display: inline-block; padding: 2px 7px; border-radius: 999px;
+    background: #f0e9de; color: #65594b; font-size: 11px; font-weight: 600;
+    line-height: 1.5; white-space: nowrap;
+  }
+  .badge.accent { background: var(--accent-soft); color: var(--accent-ink); }
+  .badge.good { background: var(--ok-soft); color: var(--ok); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.err { background: var(--err-soft); color: var(--err); }
+  .badge.muted { background: #eeeae2; color: #8a8175; }
+
+  .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 16px; }
+  @media (max-width: 600px) { .field-grid { grid-template-columns: 1fr; } }
+  .field { min-width: 0; }
+  .field .label {
+    display: block; color: var(--muted); font-size: 11px; font-weight: 650;
+    letter-spacing: .04em; margin-bottom: 2px;
+  }
+  .field .value { font-size: 13px; color: #3d352c; overflow-wrap: anywhere; }
+  .field .value.multiline { white-space: pre-wrap; }
+  .field.full { grid-column: 1 / -1; }
+  .muted { color: var(--muted); }
+  .chip {
+    display: inline-block; padding: 1px 7px; margin: 1px 3px 1px 0;
+    border-radius: 5px; background: #f2ece2; border: 1px solid #e6dccd;
+    font-size: 11.5px; color: #5f5345; white-space: nowrap;
+  }
+  .chip.key { background: #eef2ec; border-color: #d9e2d8; color: #3f5c46; }
+  .warn-line {
+    padding: 6px 9px; border-radius: 7px; background: var(--warn-soft);
+    color: var(--warn); font-size: 12px; line-height: 1.45;
+  }
+  .warn-line + .warn-line { margin-top: 5px; }
+  .error-line { background: var(--err-soft); color: var(--err); }
+  .ok-line { background: var(--ok-soft); color: var(--ok); }
+
+  .entity details { margin-top: 10px; }
+  .entity details > summary {
+    cursor: pointer; color: var(--accent-ink); font-size: 12px; font-weight: 650;
+    list-style: none;
+  }
+  .entity details > summary::-webkit-details-marker { display: none; }
+  .entity details > summary::before { content: "＋ "; }
+  .entity details[open] > summary::before { content: "－ "; }
+  .details-body { margin-top: 8px; padding: 10px 12px; background: #faf6ee; border-radius: 8px; }
+  .details-body pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: #51473b; }
+
+  .entry-list { display: flex; flex-direction: column; gap: 8px; }
+  .entry {
+    padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: #fffdf8;
+  }
+  .entry.disabled { opacity: .58; }
+  .entry-head { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; margin-bottom: 5px; }
+  .entry p { font-size: 12.5px; color: #4b4237; }
+  .entry .sub { margin-top: 5px; font-size: 11.5px; color: var(--muted); }
+  .conversion-list { margin: 0; padding-left: 17px; font-size: 11.5px; color: #5a4e40; }
+  .conversion-list li + li { margin-top: 2px; }
+
+  .controls-panel { position: sticky; top: 16px; }
+  @media (max-width: 980px) { .controls-panel { position: static; } }
+  .free-group + .free-group { margin-top: 17px; }
+  .free-group h3 {
+    font-size: 12px; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--muted); font-family: inherit; margin-bottom: 7px;
+  }
+  .free-group .buttons { display: flex; flex-direction: column; gap: 5px; }
+  .btn {
+    appearance: none; width: 100%; text-align: left; cursor: pointer;
+    border: 1px solid var(--line); background: #fffefa; color: var(--ink);
+    padding: 8px 10px; border-radius: 8px; line-height: 1.35;
+    transition: border-color .12s, background .12s, transform .12s;
+  }
+  .btn:hover { border-color: var(--accent); background: #fff8f2; }
+  .btn:active { transform: translateY(1px); }
+  .btn .btn-title { display: block; font-size: 13px; font-weight: 600; }
+  .btn .btn-note { display: block; font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+  .btn.mini {
+    width: auto; display: inline-block; padding: 4px 9px; font-size: 12px;
+    border-radius: 6px; background: var(--accent-soft); border-color: #e6cabb;
+    color: var(--accent-ink); font-weight: 600;
+  }
+
+  .walkthrough-panel { margin-top: 18px; }
+  .scenario-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+  .scenario-tab {
+    appearance: none; cursor: pointer; border: 1px solid var(--line);
+    background: #fffdf8; color: #5e5346; padding: 6px 11px; border-radius: 999px;
+    font-size: 12.5px; font-weight: 600;
+  }
+  .scenario-tab:hover { border-color: var(--accent); }
+  .scenario-tab.active { background: var(--accent); border-color: var(--accent); color: #fffaf4; }
+  .scenario-intro { max-width: 780px; color: #4d4338; font-size: 14px; }
+  .scenario-meta { margin-top: 5px; color: var(--muted); font-size: 12px; }
+  .steps { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .step {
+    display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px;
+    padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: #fffdf8;
+  }
+  .step.done { background: var(--ok-soft); border-color: #cddccc; }
+  .step.current { border-color: var(--accent); background: #fff8f3; }
+  .step.upcoming { opacity: .58; }
+  .step .num {
+    width: 25px; height: 25px; border-radius: 50%; display: grid; place-items: center;
+    background: #eee7db; color: #726657; font-size: 11px; font-weight: 700;
+  }
+  .step.done .num { background: var(--ok); color: white; }
+  .step.current .num { background: var(--accent); color: white; }
+  .step h4 { font-family: inherit; font-size: 13.5px; font-weight: 650; }
+  .step p { margin-top: 3px; color: #675b4d; font-size: 12px; line-height: 1.5; }
+  .step .step-action { margin-top: 8px; }
+  .scenario-done {
+    margin-top: 16px; padding: 13px 15px; border-radius: 10px;
+    background: var(--ok-soft); color: var(--ok); font-size: 13px; font-weight: 600;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+
+  .preview-summary {
+    display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    padding: 10px 12px; border-radius: 9px; background: var(--panel-2); font-size: 13px;
+  }
+  .preview-warnings { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+  .prompt-flow { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .prompt-section { border: 1px solid var(--line); border-radius: 10px; background: #fffdf8; overflow: hidden; }
+  .prompt-section-head {
+    display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap;
+    padding: 8px 12px; background: #faf5ec; border-bottom: 1px solid var(--line);
+  }
+  .prompt-section-head .order {
+    width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%;
+    background: var(--accent); color: white; font-size: 10px; font-weight: 700;
+  }
+  .prompt-section-head .label { font-weight: 650; font-size: 13px; }
+  .prompt-section-head .note { color: var(--muted); font-size: 11.5px; }
+  .prompt-section pre {
+    margin: 0; padding: 11px 12px; white-space: pre-wrap; overflow-wrap: anywhere;
+    font-family: inherit; font-size: 12.5px; color: #453b30; line-height: 1.6;
+  }
+  .empty-text { color: #9b9184; font-style: italic; }
+  .match-table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 12.5px; }
+  .match-table th, .match-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .match-table th { color: var(--muted); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; }
+  .match-table tr:last-child td { border-bottom: 0; }
+
+  .json-details { margin-top: 18px; }
+  .json-details summary { cursor: pointer; color: var(--accent-ink); font-size: 12px; font-weight: 650; }
+  .json-details pre {
+    margin-top: 8px; max-height: 460px; overflow: auto; padding: 12px;
+    background: #2b261f; color: #eee6da; border-radius: 9px; font-size: 11px; line-height: 1.5;
+  }
+
+  .prose { max-width: 880px; }
+  .prose h2 { font-size: 28px; margin-bottom: 8px; }
+  .prose h3 { font-size: 20px; margin: 30px 0 9px; }
+  .prose p { margin: 8px 0; color: #4b4136; }
+  .prose ul, .prose ol { margin: 8px 0; padding-left: 22px; color: #4b4136; }
+  .prose li + li { margin-top: 4px; }
+  .note-box {
+    margin: 14px 0; padding: 12px 14px; border-radius: 9px;
+    background: var(--accent-soft); color: var(--accent-ink); font-size: 13px;
+  }
+  .schema-entity { margin-top: 24px; }
+  .schema-entity h3 { margin-top: 0; }
+  .schema-entity .entity-note { color: var(--muted); font-size: 12.5px; margin-bottom: 8px; }
+  .schema-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .schema-table th, .schema-table td {
+    text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top;
+  }
+  .schema-table th {
+    color: var(--muted); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase;
+    background: #faf6ee;
+  }
+  .schema-table td:first-child { white-space: nowrap; }
+  .schema-table code { color: var(--accent-ink); }
+  .schema-table .type { color: #5b5144; }
+  .mapping-table td:first-child { white-space: normal; }
+  .decision-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
+  @media (max-width: 800px) { .decision-grid { grid-template-columns: 1fr; } }
+  .decision {
+    border: 1px solid var(--line); border-radius: 12px; padding: 15px 16px;
+    background: #fffdf8; display: flex; flex-direction: column; gap: 8px;
+  }
+  .decision h3 { font-size: 17px; margin: 0; }
+  .decision .tag { align-self: flex-start; }
+  .decision .row { font-size: 12.5px; color: #4f4539; }
+  .decision .row b { color: var(--ink); font-weight: 650; }
+  .decision .row.watch { color: var(--warn); }
+  .footer { padding: 0 0 52px; color: var(--muted); font-size: 12px; }
+  .footer .wrap { border-top: 1px solid var(--line); padding-top: 14px; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .empty-state { padding: 28px 14px; text-align: center; color: var(--muted); font-size: 13px; border: 1px dashed var(--line-strong); border-radius: 10px; }
+</style>
+</head>
+<body>
+
+<header class="hero wrap">
+  <div class="eyebrow">Prototype · 角色系统数据模型</div>
+  <h1>一张角色卡，如何变成一个会话？</h1>
+  <p class="lede">这是字段级 schema 草案，不是最终设计。它要回答：角色卡、角色档案、世界书、用户身份卡和会话之间的关系，是否足以表达中文角色扮演的真实情况，以及 SillyTavern V2 卡导入时那些别扭的字段该落在哪里。</p>
+  <div class="question">
+    <strong>要你批评的核心问题：</strong>卡是模板还是角色本身？档案为什么不可变？内嵌世界书该复制还是引用？一个档案能不能开多条互不共享记忆的会话？身份卡换了以后旧对话归谁？点击下面的走查，看到不对的地方就直接说「这里不该这样」。
+  </div>
+  <div class="draft">草案 · 等待批评 · 不是最终 schema</div>
+</header>
+
+<nav class="view-tabs wrap" id="view-tabs" aria-label="视图切换">
+  <button type="button" data-view="explore" class="active">交互演示</button>
+  <button type="button" data-view="schema">字段 schema</button>
+  <button type="button" data-view="mapping">导入映射</button>
+  <button type="button" data-view="decisions">待批评的决策</button>
+</nav>
+
+<main class="wrap">
+
+  <section id="view-explore" class="view">
+    <div class="explorer">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>当前状态</h2>
+          <span class="sub" id="state-counts">空白</span>
+        </div>
+        <div id="activity" class="activity"></div>
+        <div id="import-report"></div>
+        <div id="state-root"></div>
+        <details class="json-details">
+          <summary>查看规范 JSON（可复制给实现者）</summary>
+          <pre id="json-dump"></pre>
+        </details>
+      </section>
+
+      <aside class="panel controls-panel">
+        <div class="panel-head">
+          <h2>自由操作</h2>
+          <span class="sub">不按顺序也行</span>
+        </div>
+        <p class="hint">缺少前置条件时，操作会被拒绝并写入左侧记录——拒绝本身也是模型的一部分。</p>
+        <div id="free-root"></div>
+      </aside>
+    </div>
+
+    <section class="panel walkthrough-panel">
+      <div class="panel-head">
+        <h2>引导式走查</h2>
+        <span class="sub">每一步都会重置到固定起点</span>
+      </div>
+      <div id="scenario-tabs" class="scenario-tabs"></div>
+      <div id="scenario-root"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>本轮上下文预览</h2>
+        <span class="sub">草案顺序，不是最终提示词编排</span>
+      </div>
+      <div id="preview-root"></div>
+    </section>
+  </section>
+
+  <section id="view-schema" class="view" hidden>
+    <div class="panel prose">
+      <h2>字段 schema 草案</h2>
+      <p>下面每个实体都对应原型里的一个纯数据形状。字段名是英文，说明是领域语言；「V2 来源」一列只对角色卡有意义。没有写进 schema 的东西，原型里就不存在。</p>
+      <div class="note-box">读法：先看 <b>CharacterCard</b> 和 <b>CharacterProfile</b> 的差别，再看 <b>Lorebook</b> 的两种来源，最后看 <b>Session</b> 如何把前三个绑在一起。身份卡（UserPersona）是唯一可以跨会话复用的角色侧实体。</div>
+      <div id="schema-root"></div>
+    </div>
+  </section>
+
+  <section id="view-mapping" class="view" hidden>
+    <div class="panel prose">
+      <h2>导入映射</h2>
+      <p>导入器的任务不是「读懂一张卡」，而是把一张卡无损地拆进规范字段，同时把不能理解的东西原样保留。下面三张表分别是：V2 卡字段映射、世界书两种序列化形态的归一、以及导入时该给出的质量警告。</p>
+      <div id="mapping-root"></div>
+    </div>
+  </section>
+
+  <section id="view-decisions" class="view" hidden>
+    <div class="panel prose">
+      <h2>待批评的决策</h2>
+      <p>这些不是待办，是这张原型特意做出来的选择。每张卡都写了我的倾向、代价和要你判断的地方。你不需要全部回答；指出「这条不对」比逐条批准更有用。</p>
+      <div id="decisions-root" class="decision-grid"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <span>原型 · 角色系统数据模型 · 对应 issue #6</span>
+    <span>一次性产物：验证的是数据形状，不是 UI 方向</span>
+  </div>
+</footer>
+
+<script>
+/* ============================================================
+   0. 样例：一张完整中文 V2 卡、一张残缺卡、一份 ST 原生世界书
+   ============================================================ */
+const SAMPLE_CARDS = {
+  complete: {
+    spec: "chara_card_v2",
+    spec_version: "2.0",
+    data: {
+      name: "沈知微",
+      description: "沈知微，28 岁，旧书店「晚照」的店主。她习惯把话说到一半，剩下的交给对方去猜；不是冷淡，只是觉得解释太多会破坏当时的气氛。",
+      personality: "克制、慢热、观察细。对陌生人礼貌但有距离，对熟悉的人会用很小的动作表达关心。",
+      scenario: "梅雨季的傍晚，旧书店里没有别的客人。你推门进来，木地板发出一声轻响。",
+      first_mes: "（她正踩在木梯上整理顶层书架，听见门响，低头看了你一眼。）雨这么大，先擦擦吧。毛巾在柜台左边。",
+      mes_example: "<START>\n{{user}}：你在看什么？\n{{char}}：一本一直没人买走的诗集。\n{{user}}：为什么不降价？\n{{char}}：有些东西降了价，反而更像在等人可怜。\n<START>\n{{user}}：今天还开门吗？\n{{char}}：嗯。雨声好听，关了可惜。",
+      creator_notes: "慢热日常向。适合长线共同叙事，不适合开场就高浓度亲密。",
+      system_prompt: "",
+      post_history_instructions: "保持沈知微的克制：不解释自己的情绪，不用网络流行语，不主动总结对方的话。",
+      alternate_greetings: [
+        "（雨声很大，她坐在窗边，手里翻着一本旧书，没有抬头。）伞在门后。要走的时候记得拿。",
+        "（她把一杯温水推到你面前。）先说好，今天不聊书。"
+      ],
+      character_book: {
+        name: "晚照书店",
+        scan_depth: 4,
+        token_budget: 800,
+        recursive_scanning: false,
+        extensions: {},
+        entries: [
+          {
+            keys: ["晚照", "书店"],
+            content: "「晚照」是沈知微母亲留下的旧书店，开在城西老街。店里只有两层，二楼不对外开放，堆着母亲留下的书和旧信。",
+            enabled: true,
+            insertion_order: 100,
+            case_sensitive: false,
+            name: "晚照书店",
+            priority: 10,
+            selective: false,
+            constant: false,
+            position: "before_char"
+          },
+          {
+            keys: ["母亲", "旧信"],
+            secondary_keys: ["信", "遗物"],
+            content: "沈知微的母亲三年前去世。她很少主动提起母亲，但每周三会关店半天，去城西渡口坐一会儿。",
+            enabled: true,
+            insertion_order: 90,
+            case_sensitive: false,
+            name: "母亲与旧信",
+            priority: 8,
+            selective: true,
+            constant: false,
+            position: "after_char"
+          },
+          {
+            keys: ["雨", "梅雨"],
+            content: "梅雨季的雨会持续一整个下午。书店屋檐下有一把多余的旧伞，沈知微通常不锁门。",
+            enabled: true,
+            insertion_order: 80,
+            case_sensitive: false,
+            name: "梅雨季",
+            priority: 6,
+            selective: false,
+            constant: false,
+            position: "after_char"
+          },
+          {
+            keys: [],
+            content: "这个世界没有魔法。所有事件都发生在当代中国的普通城市。",
+            enabled: true,
+            insertion_order: 10,
+            case_sensitive: false,
+            name: "世界基调",
+            priority: 1,
+            selective: false,
+            constant: true,
+            position: "before_char"
+          }
+        ]
+      },
+      tags: ["慢热", "日常", "中文原创"],
+      creator: "prototype",
+      character_version: "1.0",
+      extensions: {
+        depth_prompt: {
+          prompt: "沈知微不会主动解释自己的情绪。她的关心通常表现为一个动作，而不是一句话。",
+          depth: 2,
+          role: "system"
+        },
+        world: "晚照世界",
+        talkativeness: 35,
+        blur: {
+          identity: "旧书店「晚照」的店主",
+          backstory: "母亲三年前去世后，她接手了这家不赚钱的旧书店。她留下来，一半是因为书，一半是因为不知道还能去哪里。",
+          catchphrases: ["嗯。", "你慢慢说。", "别急。"],
+          tabooWords: ["宝贝", "亲爱的", "小傻瓜"],
+          speakingStyle: {
+            tone: "低而慢，句子短，很少用感叹号",
+            rhythm: "常停半拍再回答；不抢话",
+            rules: [
+              "不解释自己的情绪，用动作代替",
+              "不主动总结对方说过的话",
+              "称呼对方时用「你」，不用昵称"
+            ]
+          },
+          companionDensity: {
+            initiates: true,
+            initiateProbability: 35,
+            replyDelayMs: [8000, 45000],
+            replyLength: "balanced"
+          }
+        }
+      }
+    }
+  },
+  defective: {
+    spec: "chara_card_v2",
+    spec_version: "2.0",
+    data: {
+      name: "无名剑客",
+      description: "",
+      personality: "",
+      scenario: "",
+      first_mes: "",
+      mes_example: "",
+      creator_notes: "电商卡包常见：字段被删空，只剩名字。",
+      tags: [],
+      extensions: {}
+    }
+  }
+};
+
+const SAMPLE_ST_LOREBOOK = {
+  name: "城西渡口",
+  entries: {
+    "0": {
+      uid: 0,
+      key: ["渡口", "船"],
+      keysecondary: [],
+      comment: "城西渡口",
+      content: "城西渡口在老街尽头。沈知微每周三下午会来这里坐一会儿，不带书，也不看手机。",
+      constant: false,
+      selective: false,
+      order: 50,
+      position: 4,
+      disable: false,
+      extensions: {
+        match_whole_words: true,
+        depth: 2,
+        role: "system",
+        probability: 100,
+        unknown_blur_key: "保留原样"
+      }
+    },
+    "1": {
+      uid: 1,
+      key: ["旧伞"],
+      keysecondary: [],
+      comment: "旧伞",
+      content: "书店门后有把旧伞，伞骨修过两次。沈知微不记得是谁留下的。",
+      constant: false,
+      selective: false,
+      order: 30,
+      position: 0,
+      disable: true,
+      extensions: { match_whole_words: false }
+    },
+    "2": {
+      uid: 2,
+      key: ["老街", "石板路"],
+      keysecondary: [],
+      comment: "老街",
+      content: "老街的石板路被雨泡得发亮。晚上九点以后，只剩书店和一家面馆还亮着灯。",
+      constant: false,
+      selective: false,
+      order: 20,
+      position: 1,
+      disable: false,
+      extensions: { match_whole_words: false }
+    }
+  }
+};
+
+const SAMPLE_PERSONAS = {
+  ache: {
+    name: "阿澈",
+    identity: "28 岁的城市规划师",
+    description: "话不多，习惯先观察再开口。对旧东西有耐心。",
+    speakingStyle: "短句，少用感叹号，不追问。"
+  },
+  xiaolin: {
+    name: "小林",
+    identity: "19 岁的大学生",
+    description: "暑假在城里做兼职，话多，情绪写在脸上。",
+    speakingStyle: "语速快，爱用语气词，会主动追问。"
+  }
+};
+
+/* ============================================================
+   1. 纯模型：无 DOM、无按钮；页面只是它的壳
+   ============================================================ */
+const Model = (() => {
+  function clone(x) { return JSON.parse(JSON.stringify(x)); }
+
+  function initialState() {
+    return {
+      seq: 1,
+      cards: [],
+      profiles: [],
+      lorebooks: [],
+      personas: [],
+      sessions: [],
+      activity: [],
+      lastImport: null,
+      preview: null
+    };
+  }
+
+  function log(s, kind, text) {
+    s.activity.unshift({ kind, text });
+    s.activity = s.activity.slice(0, 9);
+  }
+
+  function nextId(s, prefix) {
+    const id = prefix + "-" + s.seq;
+    s.seq += 1;
+    return id;
+  }
+
+  function splitExamples(mesExample) {
+    return String(mesExample || "")
+      .split(/<START>/i)
+      .map(function (part) { return part.trim(); })
+      .filter(Boolean);
+  }
+
+  function normalizeDensity(blurDensity, talkativeness) {
+    if (blurDensity) {
+      return Object.assign(clone(blurDensity), { source: "blur" });
+    }
+    if (typeof talkativeness === "number") {
+      return {
+        initiates: talkativeness > 0,
+        initiateProbability: talkativeness,
+        replyDelayMs: [5000, 30000],
+        replyLength: "balanced",
+        source: "talkativeness",
+        conversionNote: "ST talkativeness 的语义是群聊发言概率，不是私聊主动消息概率；这里只做了近似映射。"
+      };
+    }
+    return {
+      initiates: false,
+      initiateProbability: 0,
+      replyDelayMs: [5000, 30000],
+      replyLength: "balanced",
+      source: "default"
+    };
+  }
+
+  function normalizeEntry(raw, id) {
+    var keys = raw.keys || raw.key || [];
+    var secondary = raw.secondaryKeys || raw.secondary_keys || raw.keysecondary || [];
+    var enabled;
+    if (typeof raw.enabled === "boolean") enabled = raw.enabled;
+    else if (typeof raw.disable === "boolean") enabled = !raw.disable;
+    else enabled = true;
+
+    var insertionOrder = 100;
+    if (Number.isFinite(raw.insertionOrder)) insertionOrder = raw.insertionOrder;
+    else if (Number.isFinite(raw.insertion_order)) insertionOrder = raw.insertion_order;
+    else if (Number.isFinite(raw.order)) insertionOrder = raw.order;
+
+    var position = "before_char";
+    if (raw.position === 0) position = "before_char";
+    else if (raw.position === 1) position = "after_char";
+    else if (raw.position === 2) position = "before_example";
+    else if (raw.position === 3) position = "after_example";
+    else if (raw.position === 4) position = "at_depth";
+    else if (typeof raw.position === "string") position = raw.position;
+
+    var matchWholeWords = null;
+    if (typeof raw.matchWholeWords === "boolean") matchWholeWords = raw.matchWholeWords;
+    else if (raw.extensions && typeof raw.extensions.match_whole_words === "boolean") {
+      matchWholeWords = raw.extensions.match_whole_words;
+    }
+
+    var scanDepth = null;
+    if (Number.isFinite(raw.scanDepth)) scanDepth = raw.scanDepth;
+    else if (raw.extensions && Number.isFinite(raw.extensions.scan_depth)) scanDepth = raw.extensions.scan_depth;
+
+    var depth = null;
+    if (Number.isFinite(raw.depth)) depth = raw.depth;
+    else if (raw.extensions && Number.isFinite(raw.extensions.depth)) depth = raw.extensions.depth;
+
+    return {
+      id: id,
+      keys: clone(keys),
+      secondaryKeys: clone(secondary),
+      content: raw.content || "",
+      enabled: enabled,
+      constant: !!raw.constant,
+      selective: !!raw.selective,
+      insertionOrder: insertionOrder,
+      priority: Number.isFinite(raw.priority) ? raw.priority : 10,
+      position: position,
+      caseSensitive: !!(raw.caseSensitive || raw.case_sensitive),
+      matchWholeWords: matchWholeWords,
+      scanDepth: scanDepth,
+      depth: depth,
+      role: raw.role || (raw.extensions && raw.extensions.role) || null,
+      extensions: clone(raw.extensions || {})
+    };
+  }
+
+  function normalizeBook(raw, id, origin, owner) {
+    var isArray = Array.isArray(raw.entries);
+    var rawEntries = isArray ? raw.entries : Object.values(raw.entries || {});
+    var conversion = [];
+    if (!isArray) {
+      conversion.push("entries 对象（以 uid 为键）→ 数组");
+      conversion.push("key → keys；keysecondary → secondaryKeys");
+      conversion.push("order → insertionOrder");
+      conversion.push("disable → enabled（取反）");
+      conversion.push("position 数字 → 语义位置（0 before_char / 1 after_char / 4 at_depth）");
+      conversion.push("extensions 未知键原样保留");
+    }
+    return {
+      id: id,
+      name: raw.name || "未命名世界书",
+      origin: origin,
+      owner: owner || null,
+      sourceLorebookId: null,
+      defaults: {
+        scanDepth: raw.scanDepth != null ? raw.scanDepth : (raw.scan_depth != null ? raw.scan_depth : 4),
+        tokenBudget: raw.tokenBudget != null ? raw.tokenBudget : (raw.token_budget != null ? raw.token_budget : 800),
+        recursiveScanning: !!raw.recursiveScanning,
+        matchWholeWords: false,
+        note: "中文没有空格分词，整词匹配默认关闭"
+      },
+      entries: rawEntries.map(function (entry, index) {
+        return normalizeEntry(entry, id + "-e" + (index + 1));
+      }),
+      source: { format: isArray ? "spec-array" : "st-native", raw: clone(raw) },
+      conversion: conversion
+    };
+  }
+
+  function normalizeV2Card(raw, ids) {
+    var data = raw.data || raw;
+    var ext = data.extensions || {};
+    var blur = ext.blur || {};
+    var warnings = [];
+
+    var empty = ["description", "personality", "scenario", "first_mes", "mes_example"].filter(function (key) {
+      return !String(data[key] || "").trim();
+    });
+    if (empty.length) {
+      warnings.push({ code: "EMPTY_V1_FIELDS", text: "V1 核心字段为空：" + empty.join("、") });
+    }
+    if (!blur.identity) {
+      warnings.push({ code: "MISSING_IDENTITY", text: "身份字段缺失：V2 没有该字段，extensions.blur.identity 也未提供" });
+    }
+    if (!blur.backstory) {
+      warnings.push({ code: "MISSING_BACKSTORY", text: "背景故事缺失：V2 没有该字段，extensions.blur.backstory 也未提供" });
+    }
+    if (!blur.catchphrases) {
+      warnings.push({ code: "MISSING_CATCHPHRASES", text: "口头禅缺失：未提供 extensions.blur.catchphrases" });
+    }
+    if (!blur.tabooWords) {
+      warnings.push({ code: "MISSING_TABOOS", text: "禁忌词缺失：未提供 extensions.blur.tabooWords" });
+    }
+    if (!blur.companionDensity && !Number.isFinite(ext.talkativeness)) {
+      warnings.push({ code: "DEFAULT_DENSITY", text: "陪伴密度未配置，使用默认值" });
+    }
+    if (!data.character_book) {
+      warnings.push({ code: "NO_EMBEDDED_LOREBOOK", text: "卡内没有内嵌世界书" });
+    }
+
+    var book = data.character_book
+      ? normalizeBook(data.character_book, ids.lorebookId, "card", { cardId: ids.cardId })
+      : null;
+
+    var card = {
+      id: ids.cardId,
+      version: 1,
+      name: data.name || "(未命名角色)",
+      definition: {
+        description: data.description || "",
+        identity: blur.identity || "",
+        backstory: blur.backstory || "",
+        personality: data.personality || "",
+        scenario: data.scenario || "",
+        catchphrases: clone(blur.catchphrases || []),
+        tabooWords: clone(blur.tabooWords || []),
+        speakingStyle: {
+          tone: (blur.speakingStyle && blur.speakingStyle.tone) || "",
+          rhythm: (blur.speakingStyle && blur.speakingStyle.rhythm) || "",
+          rules: clone((blur.speakingStyle && blur.speakingStyle.rules) || []),
+          samples: splitExamples(data.mes_example)
+        },
+        companionDensity: normalizeDensity(blur.companionDensity, ext.talkativeness),
+        greetings: {
+          first: data.first_mes || "",
+          alternates: clone(data.alternate_greetings || [])
+        }
+      },
+      promptOverrides: {
+        system: data.system_prompt || "",
+        postHistory: data.post_history_instructions || "",
+        depth: ext.depth_prompt ? clone(ext.depth_prompt) : null
+      },
+      meta: {
+        creator: data.creator || "",
+        notes: data.creator_notes || "",
+        tags: clone(data.tags || []),
+        characterVersion: data.character_version || ""
+      },
+      extensions: clone(ext),
+      lorebookId: book ? book.id : null,
+      source: {
+        format: raw.spec === "chara_card_v2" ? "v2-json" : "v1-or-unknown",
+        spec: raw.spec || "v1",
+        raw: clone(raw),
+        warnings: clone(warnings)
+      }
+    };
+
+    var conversion = [
+      "data.name → name",
+      "data.description → definition.description（原文保留，不自动拆分）",
+      "data.personality / scenario → definition 同名字段",
+      "data.first_mes / alternate_greetings → greetings",
+      "data.mes_example → speakingStyle.samples（按 <START> 切段）",
+      "data.system_prompt / post_history_instructions → promptOverrides",
+      "data.extensions.depth_prompt → promptOverrides.depth",
+      "data.extensions.blur.* → 身份 / 背景 / 口头禅 / 禁忌词 / 说话风格 / 陪伴密度",
+      "data.extensions.talkativeness → companionDensity（仅在无 blur.companionDensity 时）",
+      "data.character_book → 独立世界书实体（卡内嵌，spec 数组形态）",
+      "data.tags / creator / creator_notes / character_version → meta"
+    ];
+
+    return { card: card, book: book, warnings: warnings, conversion: conversion };
+  }
+
+  function findCard(s, id) {
+    if (id) return s.cards.find(function (c) { return c.id === id; }) || null;
+    return s.cards[s.cards.length - 1] || null;
+  }
+  function findProfile(s, id) {
+    if (id) return s.profiles.find(function (p) { return p.id === id; }) || null;
+    return s.profiles[s.profiles.length - 1] || null;
+  }
+  function findPersona(s, id) {
+    if (id) return s.personas.find(function (p) { return p.id === id; }) || null;
+    return s.personas[s.personas.length - 1] || null;
+  }
+  function findSession(s, id) {
+    if (id) return s.sessions.find(function (x) { return x.id === id; }) || null;
+    return s.sessions[s.sessions.length - 1] || null;
+  }
+  function findBook(s, id) {
+    if (id) return s.lorebooks.find(function (b) { return b.id === id; }) || null;
+    return s.lorebooks[s.lorebooks.length - 1] || null;
+  }
+
+  function snapshotPersona(persona) {
+    return {
+      name: persona.name,
+      identity: persona.identity,
+      description: persona.description,
+      speakingStyle: persona.speakingStyle
+    };
+  }
+
+  function importCard(s, sampleKey) {
+    var raw = SAMPLE_CARDS[sampleKey] || SAMPLE_CARDS.complete;
+    var cardId = nextId(s, "card");
+    var lorebookId = nextId(s, "book");
+    var result = normalizeV2Card(raw, { cardId: cardId, lorebookId: lorebookId });
+    s.cards.push(result.card);
+    if (result.book) s.lorebooks.push(result.book);
+    s.lastImport = {
+      title: "导入完整 V2 卡「" + result.card.name + "」",
+      conversion: result.conversion,
+      warnings: clone(result.warnings)
+    };
+    log(s, result.warnings.length ? "warn" : "ok",
+      "导入「" + result.card.name + "」：" + (result.warnings.length ? result.warnings.length + " 条警告" : "字段完整"));
+    return result.card;
+  }
+
+  function importStBook(s) {
+    var id = nextId(s, "book");
+    var book = normalizeBook(SAMPLE_ST_LOREBOOK, id, "global", null);
+    s.lorebooks.push(book);
+    s.lastImport = {
+      title: "导入 ST 原生世界书",
+      conversion: book.conversion,
+      warnings: []
+    };
+    log(s, "ok", "导入 ST 原生世界书：entries 对象已归一为数组，disable 已取反。");
+    return book;
+  }
+
+  function makeProfile(s, cardId) {
+    var card = findCard(s, cardId);
+    if (!card) {
+      log(s, "error", "没有可用的角色卡：先导入一张卡。");
+      return null;
+    }
+    var profileId = nextId(s, "profile");
+    var copyId = null;
+    var sourceBook = card.lorebookId ? s.lorebooks.find(function (b) { return b.id === card.lorebookId; }) : null;
+    if (sourceBook) {
+      copyId = nextId(s, "book");
+      var copy = clone(sourceBook);
+      copy.id = copyId;
+      copy.origin = "profile-copy";
+      copy.owner = { profileId: profileId };
+      copy.sourceLorebookId = sourceBook.id;
+      copy.name = sourceBook.name + "（档案副本）";
+      s.lorebooks.push(copy);
+    }
+    var profile = {
+      id: profileId,
+      cardId: card.id,
+      cardVersion: card.version,
+      name: card.name,
+      anchors: {
+        identity: card.definition.identity,
+        identityFallback: card.definition.identity ? null : card.definition.description,
+        personality: card.definition.personality,
+        backstory: card.definition.backstory,
+        backstoryFallback: card.definition.backstory ? null : card.definition.description,
+        scenario: card.definition.scenario,
+        descriptionRaw: card.definition.description
+      },
+      languageFingerprint: {
+        tone: card.definition.speakingStyle.tone,
+        rhythm: card.definition.speakingStyle.rhythm,
+        rules: clone(card.definition.speakingStyle.rules),
+        samples: clone(card.definition.speakingStyle.samples),
+        catchphrases: clone(card.definition.catchphrases),
+        tabooWords: clone(card.definition.tabooWords)
+      },
+      companionDensity: clone(card.definition.companionDensity),
+      promptOverrides: clone(card.promptOverrides),
+      lorebookId: copyId,
+      warnings: clone(card.source.warnings)
+    };
+    s.profiles.push(profile);
+    log(s, profile.warnings.length ? "warn" : "ok",
+      "从「" + card.name + "」v" + card.version + " 创建档案" + (copyId ? "，并复制内嵌世界书" : "") + "。");
+    return profile;
+  }
+
+  function makePersona(s, sampleKey) {
+    var sample = SAMPLE_PERSONAS[sampleKey] || SAMPLE_PERSONAS.ache;
+    var exists = s.personas.some(function (p) { return p.name === sample.name; });
+    if (exists) {
+      log(s, "warn", "身份卡「" + sample.name + "」已存在，未重复创建。");
+      return null;
+    }
+    var persona = {
+      id: nextId(s, "persona"),
+      name: sample.name,
+      identity: sample.identity,
+      description: sample.description,
+      speakingStyle: sample.speakingStyle,
+      version: 1
+    };
+    s.personas.push(persona);
+    log(s, "ok", "创建用户身份卡「" + persona.name + "」。");
+    return persona;
+  }
+
+  function makeSession(s, profileId, personaId) {
+    var profile = findProfile(s, profileId);
+    var persona = findPersona(s, personaId);
+    if (!profile) {
+      log(s, "error", "没有角色档案：先创建一份档案。");
+      return null;
+    }
+    if (!persona) {
+      log(s, "error", "没有用户身份卡：先创建一张身份卡。");
+      return null;
+    }
+    var session = {
+      id: nextId(s, "session"),
+      title: profile.name + " · " + persona.name,
+      profileId: profile.id,
+      profileVersion: profile.cardVersion,
+      personaId: persona.id,
+      personaSnapshot: snapshotPersona(persona),
+      personaHistory: [],
+      personaDetached: false,
+      lorebookBindings: [],
+      memory: {
+        scope: "session",
+        shortTerm: [],
+        longTerm: []
+      },
+      status: "active"
+    };
+    if (profile.lorebookId) {
+      var book = s.lorebooks.find(function (b) { return b.id === profile.lorebookId; });
+      if (book) {
+        session.lorebookBindings.push({
+          lorebookId: book.id,
+          mode: "snapshot",
+          enabled: true
+        });
+      }
+    }
+    s.sessions.push(session);
+    log(s, "ok", "开启会话「" + session.title + "」，绑定档案 v" + profile.cardVersion + "。");
+    return session;
+  }
+
+  function editCard(s) {
+    var card = findCard(s);
+    if (!card) {
+      log(s, "error", "没有角色卡可编辑。");
+      return;
+    }
+    card.version += 1;
+    card.definition.personality += "（v" + card.version + " 草案：更沉默，不解释自己的情绪。）";
+    if (card.definition.catchphrases.indexOf("别急。") === -1) {
+      card.definition.catchphrases.push("别急。");
+    }
+    card.definition.speakingStyle.rules.push("不主动总结对方的话。");
+    var locked = s.profiles.filter(function (p) { return p.cardId === card.id; }).length;
+    log(s, "warn",
+      "角色卡「" + card.name + "」升到 v" + card.version + "；" + locked + " 份档案仍锁定旧版，不会自动跟随。");
+  }
+
+  function bindBook(s, sessionId, bookId) {
+    var session = findSession(s, sessionId);
+    var book = findBook(s, bookId);
+    if (!session) {
+      log(s, "error", "没有会话：先开启会话。");
+      return;
+    }
+    if (!book) {
+      log(s, "error", "没有可绑定的世界书：先导入一份。");
+      return;
+    }
+    var already = session.lorebookBindings.some(function (binding) { return binding.lorebookId === book.id; });
+    if (already) {
+      log(s, "warn", "世界书「" + book.name + "」已经绑定在这个会话上。");
+      return;
+    }
+    session.lorebookBindings.push({
+      lorebookId: book.id,
+      mode: book.origin === "global" ? "live" : "snapshot",
+      enabled: true
+    });
+    log(s, "ok", "把世界书「" + book.name + "」绑定到会话「" + session.title + "」。");
+  }
+
+  function swapPersona(s, sessionId, personaId) {
+    var session = findSession(s, sessionId);
+    var persona = findPersona(s, personaId);
+    if (!session) {
+      log(s, "error", "没有会话：先开启会话。");
+      return;
+    }
+    if (!persona) {
+      log(s, "error", "没有可切换的身份卡。");
+      return;
+    }
+    if (session.personaId === persona.id) {
+      log(s, "warn", "会话已经在使用身份卡「" + persona.name + "」。");
+      return;
+    }
+    session.personaHistory.push({
+      personaId: session.personaId,
+      name: session.personaSnapshot.name,
+      turns: session.memory.shortTerm.length
+    });
+    session.personaId = persona.id;
+    session.personaSnapshot = snapshotPersona(persona);
+    session.personaDetached = false;
+    session.title = (s.profiles.find(function (p) { return p.id === session.profileId; }) || {}).name + " · " + persona.name;
+    log(s, "ok", "会话切换到身份卡「" + persona.name + "」；旧身份保留在历史记录里。");
+  }
+
+  function deletePersona(s, personaId) {
+    var persona = findPersona(s, personaId);
+    if (!persona) {
+      log(s, "error", "没有可删除的身份卡。");
+      return;
+    }
+    s.personas = s.personas.filter(function (p) { return p.id !== persona.id; });
+    var detached = 0;
+    s.sessions.forEach(function (session) {
+      if (session.personaId === persona.id) {
+        session.personaId = null;
+        session.personaDetached = true;
+        detached += 1;
+      }
+    });
+    log(s, detached ? "warn" : "ok",
+      "删除身份卡「" + persona.name + "」" + (detached ? "；" + detached + " 个会话改用快照继续，历史不丢。" : "。"));
+  }
+
+  function sendMessage(s, sessionId, text) {
+    var session = findSession(s, sessionId);
+    if (!session) {
+      log(s, "error", "没有会话：先开启会话。");
+      return;
+    }
+    var message = text || "今天下雨了。";
+    session.memory.shortTerm.push({
+      role: "user",
+      text: message,
+      personaName: session.personaSnapshot.name
+    });
+    log(s, "ok", "用户（" + session.personaSnapshot.name + "）说：" + message);
+    if (s.preview && s.preview.sessionId === session.id) {
+      s.preview = previewContext(s, session.id);
+    }
+  }
+
+  function escapeRegExp(text) {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  function hasChinese(text) {
+    return /[\u4e00-\u9fff]/.test(text);
+  }
+
+  function matchesEntry(entry, text) {
+    if (!text) return false;
+    var haystack = entry.caseSensitive ? text : text.toLowerCase();
+    function hit(key) {
+      if (!key) return false;
+      var needle = entry.caseSensitive ? key : key.toLowerCase();
+      if (entry.matchWholeWords && /^[A-Za-z0-9\s]+$/.test(needle)) {
+        var pattern = new RegExp("(^|[^A-Za-z0-9])" + escapeRegExp(needle) + "([^A-Za-z0-9]|$)", entry.caseSensitive ? "" : "i");
+        return pattern.test(text);
+      }
+      return haystack.indexOf(needle) !== -1;
+    }
+    var mainHit = entry.keys.some(hit);
+    if (!mainHit) return false;
+    if (entry.selective && entry.secondaryKeys.length) {
+      return entry.secondaryKeys.some(hit);
+    }
+    return true;
+  }
+
+  function expandMacros(text, charName, userName) {
+    return String(text || "")
+      .replace(/\{\{char\}\}/gi, charName)
+      .replace(/\{\{user\}\}/gi, userName);
+  }
+
+  function estimateTokens(text) {
+    var compact = String(text || "").replace(/\s+/g, "");
+    return Math.ceil(compact.length / 1.5);
+  }
+
+  function previewContext(s, sessionId) {
+    var session = findSession(s, sessionId);
+    if (!session) return null;
+    var profile = s.profiles.find(function (p) { return p.id === session.profileId; });
+    var lastUser = session.memory.shortTerm.slice().reverse().find(function (m) { return m.role === "user"; });
+    var lastText = lastUser ? lastUser.text : "";
+    var persona = session.personaSnapshot;
+    var warnings = [];
+
+    if (!lastText) warnings.push("会话还没有用户消息：世界书只显示常驻条目。");
+
+    var matched = [];
+    session.lorebookBindings.forEach(function (binding) {
+      if (!binding.enabled) return;
+      var book = s.lorebooks.find(function (b) { return b.id === binding.lorebookId; });
+      if (!book) return;
+      book.entries.forEach(function (entry) {
+        if (!entry.enabled) return;
+        if (entry.constant || matchesEntry(entry, lastText)) {
+          matched.push(Object.assign({}, entry, {
+            bookName: book.name,
+            bookId: book.id,
+            bindingMode: binding.mode
+          }));
+        }
+      });
+    });
+
+    matched.sort(function (a, b) {
+      if (a.constant !== b.constant) return a.constant ? -1 : 1;
+      return a.insertionOrder - b.insertionOrder;
+    });
+
+    matched.forEach(function (entry) {
+      if (entry.matchWholeWords === true && (hasChinese(entry.keys.join("")) || hasChinese(entry.content))) {
+        warnings.push("条目「" + (entry.keys[0] || "常驻") + "」开启整词匹配，但内容含中文；中文没有空格分词，整词匹配会漏触发。");
+      }
+    });
+
+    var beforeChar = matched.filter(function (e) { return e.position === "before_char"; });
+    var afterChar = matched.filter(function (e) {
+      return e.position !== "before_char" && e.position !== "at_depth";
+    });
+    var atDepth = matched.filter(function (e) { return e.position === "at_depth"; });
+
+    function bookText(entries) {
+      return entries.map(function (e) {
+        return "【" + (e.constant ? "常驻" : (e.keys[0] || "条目")) + "】" + e.content;
+      }).join("\n");
+    }
+
+    var definition = [
+      "角色名：" + profile.name,
+      profile.anchors.identity ? "身份：" + profile.anchors.identity : null,
+      !profile.anchors.identity && profile.anchors.identityFallback ? "身份（回退到 description）：" + profile.anchors.identityFallback : null,
+      "性格：" + profile.anchors.personality,
+      profile.anchors.backstory ? "背景故事：" + profile.anchors.backstory : null,
+      !profile.anchors.backstory && profile.anchors.backstoryFallback ? "背景故事（回退到 description）：" + profile.anchors.backstoryFallback : null,
+      "场景：" + profile.anchors.scenario
+    ].filter(Boolean).join("\n");
+
+    var fingerprint = [
+      profile.languageFingerprint.tone ? "语气：" + profile.languageFingerprint.tone : null,
+      profile.languageFingerprint.rhythm ? "节奏：" + profile.languageFingerprint.rhythm : null,
+      profile.languageFingerprint.rules.length ? "规则：\n- " + profile.languageFingerprint.rules.join("\n- ") : null,
+      profile.languageFingerprint.catchphrases.length ? "口头禅：" + profile.languageFingerprint.catchphrases.join(" / ") : null,
+      profile.languageFingerprint.tabooWords.length ? "禁忌词：" + profile.languageFingerprint.tabooWords.join(" / ") : null,
+      profile.languageFingerprint.samples.length ? "示例对话：\n" + profile.languageFingerprint.samples.join("\n---\n") : null
+    ].filter(Boolean).join("\n");
+
+    var personaText = [
+      "用户身份：" + persona.name,
+      persona.identity ? "身份：" + persona.identity : null,
+      persona.description ? "描述：" + persona.description : null,
+      persona.speakingStyle ? "说话风格：" + persona.speakingStyle : null
+    ].filter(Boolean).join("\n");
+
+    var history = session.memory.shortTerm.length
+      ? session.memory.shortTerm.map(function (message) {
+          if (message.role === "user") return "用户（" + (message.personaName || persona.name) + "）：" + message.text;
+          return "角色：" + message.text;
+        }).join("\n")
+      : "（还没有消息）";
+
+    var depth = profile.promptOverrides.depth;
+    var sections = [
+      {
+        label: "系统提示",
+        note: profile.promptOverrides.system ? "卡级 system_prompt 覆盖" : "没有卡级覆盖，使用应用默认",
+        text: profile.promptOverrides.system || "（应用默认系统提示）"
+      },
+      {
+        label: "世界书 · before_char",
+        note: beforeChar.length + " 条命中",
+        text: beforeChar.length ? bookText(beforeChar) : "（无）"
+      },
+      {
+        label: "角色定义",
+        note: "来自档案锚点，创建后不可变",
+        text: expandMacros(definition, profile.name, persona.name)
+      },
+      {
+        label: "语言指纹",
+        note: "行为样本与规则，不是形容词",
+        text: fingerprint
+      },
+      {
+        label: "世界书 · after_char",
+        note: afterChar.length + " 条命中",
+        text: afterChar.length ? bookText(afterChar) : "（无）"
+      },
+      {
+        label: "用户身份卡",
+        note: "会话保存的是快照",
+        text: personaText
+      },
+      {
+        label: "最近对话",
+        note: session.memory.shortTerm.length + " 条",
+        text: history
+      },
+      {
+        label: "深度提示",
+        note: depth ? "depth " + depth.depth + " · " + depth.role : "没有 depth_prompt",
+        text: depth ? expandMacros(depth.prompt, profile.name, persona.name) : "（无）"
+      },
+      {
+        label: "世界书 · 指定深度",
+        note: atDepth.length + " 条命中",
+        text: atDepth.length ? bookText(atDepth) : "（无）"
+      },
+      {
+        label: "历史后指令",
+        note: profile.promptOverrides.postHistory ? "卡级 post_history_instructions" : "没有卡级覆盖",
+        text: profile.promptOverrides.postHistory || "（无）"
+      }
+    ];
+
+    var totalTokens = sections.reduce(function (sum, section) {
+      return sum + estimateTokens(section.text);
+    }, 0);
+
+    return {
+      sessionId: session.id,
+      sessionTitle: session.title,
+      profileVersion: session.profileVersion,
+      personaName: persona.name,
+      sections: sections,
+      matched: matched,
+      warnings: warnings,
+      totalTokens: totalTokens
+    };
+  }
+
+  function reduce(state, action) {
+    if (action.type === "RESET") {
+      var fresh = initialState();
+      fresh.activity = [{ kind: "ok", text: "已重置到空白状态。" }];
+      return fresh;
+    }
+    var s = clone(state);
+    switch (action.type) {
+      case "IMPORT_V2_CARD":
+        importCard(s, action.sample || "complete");
+        break;
+      case "IMPORT_ST_LOREBOOK":
+        importStBook(s);
+        break;
+      case "CREATE_PROFILE":
+        makeProfile(s, action.cardId);
+        break;
+      case "CREATE_PERSONA":
+        makePersona(s, action.sample || "ache");
+        break;
+      case "START_SESSION":
+        makeSession(s, action.profileId, action.personaId);
+        break;
+      case "EDIT_CARD":
+        editCard(s);
+        break;
+      case "SYNC_PROFILE":
+        log(s, "error", "档案在运行期保持不变：同步被拒绝。要采用新版卡，请用新版卡创建新的角色档案。");
+        break;
+      case "BIND_LOREBOOK":
+        bindBook(s, action.sessionId, action.bookId);
+        break;
+      case "SWAP_PERSONA":
+        swapPersona(s, action.sessionId, action.personaId);
+        break;
+      case "DELETE_PERSONA":
+        deletePersona(s, action.personaId);
+        break;
+      case "SEND_MESSAGE":
+        sendMessage(s, action.sessionId, action.text);
+        break;
+      case "PREVIEW_CONTEXT":
+        var preview = previewContext(s, action.sessionId);
+        if (preview) {
+          s.preview = preview;
+          log(s, "ok", "生成上下文预览：" + preview.matched.length + " 条世界书命中。");
+        } else {
+          log(s, "error", "没有会话可预览：先开启会话。");
+        }
+        break;
+      case "NOOP":
+        log(s, "ok", action.note || "查看当前状态。");
+        break;
+      case "BOOTSTRAP":
+        var card = importCard(s, "complete");
+        var profile = makeProfile(s, card.id);
+        var persona = makePersona(s, "ache");
+        if (profile && persona) makeSession(s, profile.id, persona.id);
+        break;
+      default:
+        log(s, "error", "未知操作：" + action.type);
+    }
+    return s;
+  }
+
+  return {
+    initialState: initialState,
+    reduce: reduce,
+    previewContext: previewContext
+  };
+})();
+
+/* ============================================================
+   2. 引导走查定义
+   ============================================================ */
+const SCENARIOS = [
+  {
+    id: "complete-import",
+    title: "完整 V2 卡导入",
+    intro: "一张中文 V2 卡，带内嵌世界书、深度提示和 blur 扩展字段。看它如何被拆成规范实体，最后走完「卡 → 档案 → 身份卡 → 会话 → 上下文预览」整条链。",
+    steps: [
+      {
+        label: "导入完整 V2 卡「沈知微」",
+        watch: "角色卡、内嵌世界书、导入报告三处同时出现。注意 description 原文保留，身份/背景/口头禅/禁忌词来自 extensions.blur。",
+        actions: [{ type: "IMPORT_V2_CARD", sample: "complete" }]
+      },
+      {
+        label: "从这张卡创建角色档案",
+        watch: "档案是创建时快照：锚点、语言指纹、陪伴密度都被复制；内嵌世界书被复制成档案自己的副本，而不是引用原书。",
+        actions: [{ type: "CREATE_PROFILE", cardId: "@latestCard" }]
+      },
+      {
+        label: "新建用户身份卡「阿澈」",
+        watch: "身份卡独立于角色卡，可以被多个会话复用。这里先建一张。",
+        actions: [{ type: "CREATE_PERSONA", sample: "ache" }]
+      },
+      {
+        label: "开启会话",
+        watch: "会话把档案、身份卡、世界书副本绑在一起。观察会话里的 profileVersion 和 personaSnapshot。",
+        actions: [{ type: "START_SESSION", profileId: "@latestProfile", personaId: "@latestPersona" }]
+      },
+      {
+        label: "模拟用户说「你母亲的信还在吗？」",
+        watch: "这句话同时命中「母亲/旧信」条目的主关键词与次级关键词；「雨」条目不命中。",
+        actions: [{ type: "SEND_MESSAGE", sessionId: "@latestSession", text: "你母亲的信还在吗？" }]
+      },
+      {
+        label: "预览本轮上下文",
+        watch: "看世界书条目如何按 insertion_order 插入、深度提示固定在历史深度 2，以及用户身份卡如何进入提示词。这不是最终编排，只是让数据形状露出来。",
+        actions: [{ type: "PREVIEW_CONTEXT", sessionId: "@latestSession" }]
+      }
+    ]
+  },
+  {
+    id: "defective-import",
+    title: "残缺卡的质量门槛",
+    intro: "中文社区常见的电商卡包：卡能导入，但人设字段全空。原型选择「允许导入、逐层警告」，而不是直接拒绝。看这个门槛是否够用。",
+    steps: [
+      {
+        label: "导入残缺 V2 卡「无名剑客」",
+        watch: "导入成功，但警告列出 5 个空字段、缺失身份/背景/口头禅/禁忌词、无内嵌世界书、陪伴密度使用默认值。",
+        actions: [{ type: "IMPORT_V2_CARD", sample: "defective" }]
+      },
+      {
+        label: "从残缺卡创建档案",
+        watch: "档案仍然创建成功。身份与背景故事回退到 description，但 description 也是空的——档案会显示空锚点。",
+        actions: [{ type: "CREATE_PROFILE", cardId: "@latestCard" }]
+      },
+      {
+        label: "新建身份卡并开启会话",
+        watch: "即使档案是空壳，会话仍能开。这里要判断：哪个警告应该升级为硬阻断？比如没有 first_mes 时如何开场？",
+        actions: [
+          { type: "CREATE_PERSONA", sample: "ache" },
+          { type: "START_SESSION", profileId: "@latestProfile", personaId: "@latestPersona" }
+        ]
+      }
+    ]
+  },
+  {
+    id: "st-lorebook",
+    title: "ST 原生世界书导入",
+    intro: "世界书有两种序列化形态：spec 数组，和 SillyTavern 原生的 uid 对象。后者字段改名、disable 取反，是导入最大坑点。",
+    steps: [
+      {
+        label: "导入 ST 原生世界书",
+        watch: "展开世界书的「导入转换」：entries 对象 → 数组，key → keys，order → insertionOrder，disable → enabled（取反）。",
+        actions: [{ type: "IMPORT_ST_LOREBOOK" }]
+      },
+      {
+        label: "查看被禁用的条目",
+        watch: "「旧伞」条目在 ST 里 disable: true，归一后 enabled: false，所以会变灰。语义没有丢。",
+        actions: [{ type: "NOOP", note: "查看导入后的世界书条目。" }]
+      },
+      {
+        label: "导入完整卡、建档案、开会话",
+        watch: "准备一个能绑定世界书的会话。",
+        actions: [
+          { type: "IMPORT_V2_CARD", sample: "complete" },
+          { type: "CREATE_PROFILE", cardId: "@latestCard" },
+          { type: "CREATE_PERSONA", sample: "ache" },
+          { type: "START_SESSION", profileId: "@latestProfile", personaId: "@latestPersona" }
+        ]
+      },
+      {
+        label: "把 ST 世界书绑到会话上",
+        watch: "来自 ST 的全局世界书以 live reference 绑定；卡内世界书以 snapshot 副本绑定。看会话里的两种 mode。",
+        actions: [{ type: "BIND_LOREBOOK", sessionId: "@latestSession", bookId: "@latestGlobalBook" }]
+      },
+      {
+        label: "模拟用户说「今天下雨了」，再预览",
+        watch: "「晚照书店」的雨条目和「城西渡口」的渡口条目都该命中吗？注意「渡口」的整词匹配在中文里会漏触发，预览会给出警告。",
+        actions: [
+          { type: "SEND_MESSAGE", sessionId: "@latestSession", text: "今天下雨了，想去渡口看看。" },
+          { type: "PREVIEW_CONTEXT", sessionId: "@latestSession" }
+        ]
+      }
+    ]
+  },
+  {
+    id: "immutable-profile",
+    title: "档案不可变",
+    intro: "角色卡可以改，档案不能。看编辑卡之后，已有人设和会话是否保持原样，以及「同步档案」为什么被拒绝。",
+    steps: [
+      {
+        label: "导入完整卡并创建档案",
+        watch: "档案锁定在角色卡 v1。",
+        actions: [
+          { type: "IMPORT_V2_CARD", sample: "complete" },
+          { type: "CREATE_PROFILE", cardId: "@latestCard" }
+        ]
+      },
+      {
+        label: "编辑角色卡（升到 v2）",
+        watch: "角色卡变成 v2，性格、口头禅、说话规则都改了；档案仍然显示来源卡 v1，并出现「来源卡已更新」提示。",
+        actions: [{ type: "EDIT_CARD" }]
+      },
+      {
+        label: "尝试同步档案",
+        watch: "操作被拒绝。档案运行期不可变；要用 v2 卡，只能新建一份档案。这是本原型最需要你判断的一条。",
+        actions: [{ type: "SYNC_PROFILE" }]
+      },
+      {
+        label: "用最新版卡再建一份档案",
+        watch: "现在有两份档案：同名的 v1 和 v2。它们各自有独立的世界书副本，互不影响。",
+        actions: [{ type: "CREATE_PROFILE", cardId: "@latestCard" }]
+      }
+    ]
+  },
+  {
+    id: "persona-swap",
+    title: "换身份卡与删除身份卡",
+    intro: "会话里保存的是身份卡快照，不是实时引用。看换身份、删身份之后，旧对话和历史归属会怎样。",
+    steps: [
+      {
+        label: "一键准备：卡、档案、身份卡、会话",
+        watch: "为了聚焦身份卡，先用一键准备把前半段跑完。",
+        actions: [{ type: "BOOTSTRAP" }]
+      },
+      {
+        label: "模拟用户说一句话",
+        watch: "这条消息记录了当时的身份卡「阿澈」。",
+        actions: [{ type: "SEND_MESSAGE", sessionId: "@latestSession", text: "外面雨停了。" }]
+      },
+      {
+        label: "新建身份卡「小林」",
+        watch: "新身份卡进入身份卡库，但不会自动改变会话。",
+        actions: [{ type: "CREATE_PERSONA", sample: "xiaolin" }]
+      },
+      {
+        label: "把会话切换到「小林」",
+        watch: "会话的 personaSnapshot 变成小林；「阿澈」进入 personaHistory，带着当时的轮次数。",
+        actions: [{ type: "SWAP_PERSONA", sessionId: "@latestSession", personaId: "@latestPersona" }]
+      },
+      {
+        label: "删除身份卡「小林」",
+        watch: "身份卡从库里消失，但会话不会崩：它保留小林快照，标记 personaDetached，历史继续可读。",
+        actions: [{ type: "DELETE_PERSONA", personaId: "@latestPersona" }]
+      },
+      {
+        label: "预览上下文",
+        watch: "用户身份卡一节仍然显示小林——来自快照，不是来自身份卡库。要判断：历史消息里的用户身份，是否也应该按当时快照渲染？",
+        actions: [{ type: "PREVIEW_CONTEXT", sessionId: "@latestSession" }]
+      }
+    ]
+  },
+  {
+    id: "book-binding",
+    title: "世界书绑定与会话",
+    intro: "卡内世界书、档案副本、全局世界书是三个不同的东西。看它们如何进入同一个会话，以及哪些是快照、哪些是实时引用。",
+    steps: [
+      {
+        label: "一键准备：卡、档案、身份卡、会话",
+        watch: "会话自动绑定档案自己的世界书副本（snapshot）。",
+        actions: [{ type: "BOOTSTRAP" }]
+      },
+      {
+        label: "导入 ST 原生全局世界书",
+        watch: "这份书不属于任何角色卡，是一个可复用的全局实体。",
+        actions: [{ type: "IMPORT_ST_LOREBOOK" }]
+      },
+      {
+        label: "把全局世界书绑到会话",
+        watch: "会话现在有两个绑定：档案副本 snapshot + 全局书 live。看绑定表格里的 mode。",
+        actions: [{ type: "BIND_LOREBOOK", sessionId: "@latestSession", bookId: "@latestGlobalBook" }]
+      },
+      {
+        label: "模拟用户说「今天下雨了，想去渡口看看」",
+        watch: "两个书里的相关条目都可能命中；预览会按 constant 优先、insertion_order 次之排序。",
+        actions: [{ type: "SEND_MESSAGE", sessionId: "@latestSession", text: "今天下雨了，想去渡口看看。" }]
+      },
+      {
+        label: "预览上下文",
+        watch: "注意「渡口」条目开启了整词匹配且含中文，预览会给出漏触发警告。中文默认关整词匹配这条规则，是否该在导入时强制覆盖？",
+        actions: [{ type: "PREVIEW_CONTEXT", sessionId: "@latestSession" }]
+      }
+    ]
+  }
+];
+
+/* ============================================================
+   3. 自由操作定义
+   ============================================================ */
+const FREE_GROUPS = [
+  {
+    title: "准备",
+    actions: [
+      { key: "bootstrap", label: "一键准备演示", note: "完整卡 + 档案 + 阿澈 + 会话", action: { type: "BOOTSTRAP" } },
+      { key: "reset", label: "重置到空白状态", note: "清空所有实体", action: { type: "RESET" } }
+    ]
+  },
+  {
+    title: "导入",
+    actions: [
+      { key: "import-complete", label: "导入完整 V2 卡", note: "沈知微 · 含内嵌世界书", action: { type: "IMPORT_V2_CARD", sample: "complete" } },
+      { key: "import-defective", label: "导入残缺 V2 卡", note: "无名剑客 · 字段全空", action: { type: "IMPORT_V2_CARD", sample: "defective" } },
+      { key: "import-st-book", label: "导入 ST 原生世界书", note: "uid 对象形态 · 渡口", action: { type: "IMPORT_ST_LOREBOOK" } }
+    ]
+  },
+  {
+    title: "角色档案",
+    actions: [
+      { key: "create-profile", label: "从最新卡创建档案", note: "复制锚点与内嵌世界书", action: { type: "CREATE_PROFILE", cardId: "@latestCard" } },
+      { key: "edit-card", label: "编辑最新角色卡", note: "版本 +1，档案不跟随", action: { type: "EDIT_CARD" } },
+      { key: "sync-profile", label: "尝试同步档案", note: "应被拒绝", action: { type: "SYNC_PROFILE" } }
+    ]
+  },
+  {
+    title: "身份卡",
+    actions: [
+      { key: "persona-ache", label: "新建身份卡「阿澈」", note: "28 岁规划师", action: { type: "CREATE_PERSONA", sample: "ache" } },
+      { key: "persona-xiaolin", label: "新建身份卡「小林」", note: "19 岁大学生", action: { type: "CREATE_PERSONA", sample: "xiaolin" } },
+      { key: "delete-persona", label: "删除最新身份卡", note: "会话改用快照", action: { type: "DELETE_PERSONA", personaId: "@latestPersona" } }
+    ]
+  },
+  {
+    title: "会话",
+    actions: [
+      { key: "start-session", label: "开启会话", note: "最新档案 + 最新身份卡", action: { type: "START_SESSION", profileId: "@latestProfile", personaId: "@latestPersona" } },
+      { key: "swap-persona", label: "切换会话身份卡", note: "切换到最新身份卡", action: { type: "SWAP_PERSONA", sessionId: "@latestSession", personaId: "@latestPersona" } },
+      { key: "bind-book", label: "绑定最新全局世界书", note: "live reference", action: { type: "BIND_LOREBOOK", sessionId: "@latestSession", bookId: "@latestGlobalBook" } }
+    ]
+  },
+  {
+    title: "模拟对话",
+    actions: [
+      { key: "say-rain", label: "用户说：今天下雨了。", note: "命中「雨」条目", action: { type: "SEND_MESSAGE", sessionId: "@latestSession", text: "今天下雨了。" } },
+      { key: "say-letter", label: "用户说：你母亲的信还在吗？", note: "命中「母亲/旧信」", action: { type: "SEND_MESSAGE", sessionId: "@latestSession", text: "你母亲的信还在吗？" } },
+      { key: "preview", label: "预览本轮上下文", note: "看提示词如何拼装", action: { type: "PREVIEW_CONTEXT", sessionId: "@latestSession" } }
+    ]
+  }
+];
+
+/* ============================================================
+   4. schema / 映射 / 决策 参考内容
+   ============================================================ */
+const SCHEMA_ENTITIES = [
+  {
+    name: "CharacterCard（角色卡）",
+    note: "版本化的模板。可以编辑，但编辑不会改变已创建的档案。字段名尽量贴近 V2，额外字段放在 extensions.blur。",
+    fields: [
+      ["id", "string", "是", "稳定标识；同一张卡导入两次得到两个独立实体", "—"],
+      ["version", "number", "是", "卡版本；编辑后递增，档案不会自动跟随", "—"],
+      ["name", "string", "是", "角色名", "data.name"],
+      ["definition.description", "string", "是", "V2 原文；提示词主来源，档案的回退来源", "data.description"],
+      ["definition.identity", "string", "否", "一句话身份；V2 无此字段", "extensions.blur.identity"],
+      ["definition.backstory", "string", "否", "背景故事；V2 无此字段", "extensions.blur.backstory"],
+      ["definition.personality", "string", "是", "性格摘要", "data.personality"],
+      ["definition.scenario", "string", "是", "场景/情境", "data.scenario"],
+      ["definition.catchphrases", "string[]", "否", "口头禅", "extensions.blur.catchphrases"],
+      ["definition.tabooWords", "string[]", "否", "禁忌词；防 AI 味与角色一致性的硬约束", "extensions.blur.tabooWords"],
+      ["definition.speakingStyle.tone", "string", "否", "语气的一句话描述", "extensions.blur.speakingStyle.tone"],
+      ["definition.speakingStyle.rhythm", "string", "否", "节奏/停顿描述", "extensions.blur.speakingStyle.rhythm"],
+      ["definition.speakingStyle.rules", "string[]", "否", "有行为含义的说话规则，不存形容词", "extensions.blur.speakingStyle.rules"],
+      ["definition.speakingStyle.samples", "string[]", "是（可空）", "按 <START> 切段的示例对话", "data.mes_example"],
+      ["definition.companionDensity.initiates", "boolean", "是", "是否主动发消息", "extensions.blur 或默认"],
+      ["definition.companionDensity.initiateProbability", "number", "否", "0–100，主动消息概率", "extensions.blur 或 talkativeness"],
+      ["definition.companionDensity.replyDelayMs", "[number, number]", "是", "回复延迟范围，毫秒", "extensions.blur 或默认"],
+      ["definition.companionDensity.replyLength", "\"terse\" | \"balanced\" | \"verbose\"", "是", "回复长度倾向", "extensions.blur 或默认"],
+      ["definition.greetings.first", "string", "是", "首条开场白，必须由角色先发", "data.first_mes"],
+      ["definition.greetings.alternates", "string[]", "否", "额外开场白，前端以 swipe 提供", "data.alternate_greetings"],
+      ["promptOverrides.system", "string", "否", "卡级系统提示，支持 {{original}}", "data.system_prompt"],
+      ["promptOverrides.postHistory", "string", "否", "历史后指令，与防 AI 味协同", "data.post_history_instructions"],
+      ["promptOverrides.depth", "{ prompt, depth, role } | null", "否", "固定深度注入", "extensions.depth_prompt"],
+      ["meta.creator / notes / tags / characterVersion", "string / string / string[] / string", "否", "展示与筛选，不进提示词", "data.creator / creator_notes / tags / character_version"],
+      ["extensions", "Record<string, any>", "是", "未知键原样保留；blur 命名空间存原生字段", "data.extensions"],
+      ["lorebookId", "string | null", "否", "卡内嵌世界书实体", "data.character_book"],
+      ["source.format / spec / raw / warnings", "string / string / object / Warning[]", "是", "来源格式、原始 JSON、质量报告", "spec / spec_version"]
+    ]
+  },
+  {
+    name: "CharacterProfile（角色档案）",
+    note: "运行期的人格锚点。创建时从角色卡快照，运行期字段不变。没有 updatedAt：要变，只能新建档案。",
+    fields: [
+      ["id", "string", "是", "稳定标识", "—"],
+      ["cardId", "string", "是", "来源角色卡", "—"],
+      ["cardVersion", "number", "是", "创建时的卡版本；用于显示「来源卡已更新」", "—"],
+      ["name", "string", "是", "角色名快照", "card.name"],
+      ["anchors.identity", "string", "否", "身份锚点", "card.definition.identity"],
+      ["anchors.identityFallback", "string | null", "否", "身份为空时回退到 description", "card.definition.description"],
+      ["anchors.personality", "string", "是", "性格锚点", "card.definition.personality"],
+      ["anchors.backstory", "string", "否", "背景故事锚点", "card.definition.backstory"],
+      ["anchors.backstoryFallback", "string | null", "否", "背景为空时回退到 description", "card.definition.description"],
+      ["anchors.scenario", "string", "是", "场景锚点", "card.definition.scenario"],
+      ["anchors.descriptionRaw", "string", "是", "保留原文，便于回退与调试", "card.definition.description"],
+      ["languageFingerprint.samples", "string[]", "是（可空）", "语言样本，来自 mes_example", "card.definition.speakingStyle.samples"],
+      ["languageFingerprint.rules", "string[]", "否", "有行为含义的规则", "card.definition.speakingStyle.rules"],
+      ["languageFingerprint.catchphrases", "string[]", "否", "口头禅", "card.definition.catchphrases"],
+      ["languageFingerprint.tabooWords", "string[]", "否", "禁忌词", "card.definition.tabooWords"],
+      ["languageFingerprint.tone / rhythm", "string / string", "否", "语气与节奏", "card.definition.speakingStyle"],
+      ["companionDensity", "CompanionDensity", "是", "陪伴密度快照", "card.definition.companionDensity"],
+      ["promptOverrides", "PromptOverrides", "是", "卡级提示词覆盖快照", "card.promptOverrides"],
+      ["lorebookId", "string | null", "否", "内嵌世界书的档案副本", "card.lorebookId"],
+      ["warnings", "Warning[]", "是", "导入时的质量警告副本", "card.source.warnings"]
+    ]
+  },
+  {
+    name: "Lorebook（世界书）",
+    note: "独立实体。三种来源：卡内嵌、档案副本、全局导入。前两种是快照，全局导入是 live reference。",
+    fields: [
+      ["id", "string", "是", "稳定标识", "—"],
+      ["name", "string", "是", "世界书名", "character_book.name / ST 文件名"],
+      ["origin", "\"card\" | \"profile-copy\" | \"global\"", "是", "来源；决定绑定模式", "—"],
+      ["owner", "{ cardId } | { profileId } | null", "否", "归属实体", "—"],
+      ["sourceLorebookId", "string | null", "否", "档案副本指向原书", "—"],
+      ["source.format", "\"spec-array\" | \"st-native\"", "是", "原始序列化形态", "—"],
+      ["source.raw", "object", "是", "原始 JSON，保留导出能力", "—"],
+      ["defaults.scanDepth", "number", "是", "默认扫描最近 N 条消息", "scan_depth"],
+      ["defaults.tokenBudget", "number", "是", "世界书注入预算", "token_budget"],
+      ["defaults.recursiveScanning", "boolean", "是", "条目内容能否触发其他条目", "recursive_scanning"],
+      ["defaults.matchWholeWords", "boolean", "是", "中文默认 false", "—"],
+      ["entries", "LorebookEntry[]", "是", "归一后的条目数组", "entries[] / entries{}"]
+    ]
+  },
+  {
+    name: "LorebookEntry（世界书条目）",
+    note: "唯一内部形态是 spec 数组形态的条目；ST 原生字段在导入时改名、取反、映射，未知扩展原样保留。",
+    fields: [
+      ["id", "string", "是", "稳定标识", "—"],
+      ["keys", "string[]", "是", "主关键词", "keys / key"],
+      ["secondaryKeys", "string[]", "否", "selective 为 true 时参与组合判断", "secondary_keys / keysecondary"],
+      ["content", "string", "是", "命中后注入的文本", "content"],
+      ["enabled", "boolean", "是", "是否启用", "enabled / disable（取反）"],
+      ["constant", "boolean", "是", "true 则每轮必注入（预算内）", "constant"],
+      ["selective", "boolean", "是", "主关键词 + 次级关键词同时命中", "selective"],
+      ["insertionOrder", "number", "是", "多条同时插入时，小的排前面", "insertion_order / order"],
+      ["priority", "number", "否", "超预算时，值小的先丢", "priority"],
+      ["position", "\"before_char\" | \"after_char\" | \"before_example\" | \"after_example\" | \"at_depth\"", "是", "插入位置", "position（数字枚举需映射）"],
+      ["caseSensitive", "boolean", "是", "大小写敏感", "case_sensitive"],
+      ["matchWholeWords", "boolean | null", "否", "null 表示继承书默认；中文应关", "extensions.match_whole_words"],
+      ["scanDepth", "number | null", "否", "条目级扫描深度覆盖", "extensions.scan_depth"],
+      ["depth / role", "number | null / string | null", "否", "指定深度注入的位置与角色", "extensions.depth / role"],
+      ["extensions", "Record<string, any>", "是", "ST 扩展字段原样保留", "extensions"]
+    ]
+  },
+  {
+    name: "UserPersona（用户身份卡）",
+    note: "用户在对话中扮演的身份。可被多个会话复用；会话保存的是快照，不是实时引用。",
+    fields: [
+      ["id", "string", "是", "稳定标识", "—"],
+      ["name", "string", "是", "显示名，用于 {{user}} 替换", "—"],
+      ["identity", "string", "否", "一句话身份", "—"],
+      ["description", "string", "否", "身份描述", "—"],
+      ["speakingStyle", "string", "否", "用户的说话风格提示", "—"],
+      ["version", "number", "是", "身份卡版本", "—"]
+    ]
+  },
+  {
+    name: "Session（会话）",
+    note: "一次对话线程。把档案、身份卡快照、世界书绑定和记忆绑在一起；一个档案可以开多条会话。",
+    fields: [
+      ["id", "string", "是", "稳定标识", "—"],
+      ["title", "string", "是", "展示用标题", "—"],
+      ["profileId", "string", "是", "使用的角色档案", "—"],
+      ["profileVersion", "number", "是", "开启会话时的档案版本", "—"],
+      ["personaId", "string | null", "是", "当前身份卡；删除后为 null", "—"],
+      ["personaSnapshot", "PersonaSnapshot", "是", "当前身份卡快照", "—"],
+      ["personaHistory", "{ personaId, name, turns }[]", "否", "换身份前的历史", "—"],
+      ["personaDetached", "boolean", "是", "身份卡已删除，使用快照继续", "—"],
+      ["lorebookBindings", "{ lorebookId, mode, enabled }[]", "是", "世界书绑定；mode 区分 snapshot / live", "—"],
+      ["memory.scope", "\"session\" | \"profile\"", "是", "长期记忆归属；原型默认 session", "—"],
+      ["memory.shortTerm", "Message[]", "是", "近期对话上下文", "—"],
+      ["memory.longTerm", "MemoryEntry[]", "是", "关键事件与关系变化；本原型未展开", "—"],
+      ["status", "\"active\" | \"archived\"", "是", "会话状态", "—"]
+    ]
+  }
+];
+
+const MAPPING_SECTIONS = [
+  {
+    title: "A. Character Card V2 → 规范字段",
+    note: "原则：V2 已有字段原样保留；V2 没有的原生字段从 extensions.blur 读；读不懂的键进入 extensions 原样保留，不销毁。",
+    headers: ["V2 字段", "规范落点", "规则 / 注意"],
+    rows: [
+      ["data.name", "name", "必填；空则占位为「(未命名角色)」"],
+      ["data.description", "definition.description", "原文保留，不自动拆身份/背景；档案缺失时回退到这里"],
+      ["data.personality", "definition.personality", "必填，可空串"],
+      ["data.scenario", "definition.scenario", "必填，可空串"],
+      ["data.first_mes", "definition.greetings.first", "必填；空串会导致无法开场，给质量警告"],
+      ["data.alternate_greetings", "definition.greetings.alternates", "前端以 swipe 提供"],
+      ["data.mes_example", "definition.speakingStyle.samples", "按 <START> 切段；同时是语言指纹样本"],
+      ["data.character_book", "Lorebook（origin=card）", "内嵌书；档案创建时复制一份 origin=profile-copy"],
+      ["data.system_prompt", "promptOverrides.system", "支持 {{original}}；空串表示用应用默认"],
+      ["data.post_history_instructions", "promptOverrides.postHistory", "与防 AI 味过滤协同的注入点"],
+      ["data.extensions.depth_prompt", "promptOverrides.depth", "{ prompt, depth, role }；不是 V2 正式字段"],
+      ["data.extensions.world", "（暂存）外部世界书引用名", "导入时不自动绑定；需要用户显式选择全局书"],
+      ["data.extensions.talkativeness", "companionDensity", "仅在无 extensions.blur.companionDensity 时近似映射；语义不同，记 conversionNote"],
+      ["data.extensions.blur.identity", "definition.identity", "V2 无对应；没有就留空并警告"],
+      ["data.extensions.blur.backstory", "definition.backstory", "同上"],
+      ["data.extensions.blur.catchphrases", "definition.catchphrases", "口头禅"],
+      ["data.extensions.blur.tabooWords", "definition.tabooWords", "禁忌词"],
+      ["data.extensions.blur.speakingStyle", "definition.speakingStyle", "tone / rhythm / rules；samples 仍来自 mes_example"],
+      ["data.extensions.blur.companionDensity", "definition.companionDensity", "优先于 talkativeness"],
+      ["data.creator_notes", "meta.notes", "展示给用户，绝不进提示词"],
+      ["data.tags / creator / character_version", "meta.tags / creator / characterVersion", "展示与筛选"],
+      ["data.extensions 其他键", "extensions", "原样保留；导出时回写"],
+      ["spec / spec_version", "source.format / source.spec", "V1 自动升级；V3 字段透传不解释"]
+    ]
+  },
+  {
+    title: "B. 世界书两种序列化形态 → 唯一内部形态",
+    note: "内部统一为 spec 数组形态。ST 原生对象形态在导入时转换；转换日志必须可见，方便排查。",
+    headers: ["ST 原生 / spec 字段", "规范落点", "转换规则"],
+    rows: [
+      ["entries: { uid: entry }", "entries: []", "对象转数组；保留 uid 到 extensions 以便回写"],
+      ["key", "keys", "单数改复数；值都是数组"],
+      ["keysecondary", "secondaryKeys", "单数改复数"],
+      ["order", "insertionOrder", "改名；不改变数值语义"],
+      ["disable", "enabled", "取反！disable: true → enabled: false"],
+      ["comment", "name", "注释字段映射为条目标题；同时保留 extensions.comment"],
+      ["position: 0 / 1 / 4", "position: before_char / after_char / at_depth", "数字枚举映射；未知值保留 rawPosition"],
+      ["extensions.match_whole_words", "matchWholeWords", "中文书默认关闭；条目级显式 true 时给警告"],
+      ["extensions.scan_depth / depth / role", "scanDepth / depth / role", "提升为规范字段，同时保留 extensions 原值"],
+      ["extensions.probability / group / sticky / cooldown 等", "extensions", "MVP 不解释，原样保留，导出回写"],
+      ["character_book.entries[]（spec）", "entries[]", "本来就是目标形态；直接归一字段名即可"],
+      ["lorebook_v3 包装", "Lorebook", "读取 { spec: \"lorebook_v3\", data }；不做 V3 行为"]
+    ]
+  },
+  {
+    title: "C. 导入质量警告（原型已实现前四条）",
+    note: "导入不阻断；警告跟着实体走。哪些应升级为硬阻断，是待批评的决策。",
+    headers: ["代码", "触发条件", "当前处理", "建议"],
+    rows: [
+      ["EMPTY_V1_FIELDS", "description / personality / scenario / first_mes / mes_example 有空值", "警告；允许导入", "五个全空时升级为强警告；first_mes 空时阻止开会话或要求生成开场"],
+      ["MISSING_IDENTITY / MISSING_BACKSTORY", "extensions.blur 未提供对应字段", "警告；档案回退到 description", "若 description 也空，档案锚点为空，应在创建档案时二次确认"],
+      ["MISSING_CATCHPHRASES / MISSING_TABOOS", "extensions.blur 未提供", "警告；字段为空", "可后置：从 mes_example 自动提取候选，由用户确认"],
+      ["DEFAULT_DENSITY", "无 blur.companionDensity 且无 talkativeness", "使用默认值；警告", "默认值需要产品定义，不能由实现者随手拍"],
+      ["NO_EMBEDDED_LOREBOOK", "无 character_book", "警告", "不是错误；很多卡没有书"],
+      ["ST_NATIVE_CONVERSION", "entries 为对象", "转换日志", "必须展示；disable 取反最容易出错"],
+      ["WHOLE_WORD_ZH", "条目 matchWholeWords=true 且含中文", "预览时警告", "导入时默认覆盖为 false；给用户显式开关"]
+    ]
+  }
+];
+
+const DECISIONS = [
+  {
+    title: "卡是模板，档案是快照",
+    recommendation: "保留这个分裂：角色卡可以版本化、可编辑；角色档案在创建时快照，运行期不可变。改卡不自动改已有人设；要用新版，就新建档案。",
+    tradeoff: "用户编辑卡后不会立刻看到角色变化，需要「用新版新建角色」的 UX；同名多档案会让角色库变乱。",
+    watch: "是否允许「同角色升版并迁移会话」？如果允许，档案就不再严格不可变，记忆与人格锚点的边界要重画。"
+  },
+  {
+    title: "description 不自动拆成身份/背景故事",
+    recommendation: "V2 的 description 原文保留，作为提示词主来源和档案回退；身份/背景故事是可选原生字段，从 extensions.blur 读，读不到就留空并警告。",
+    tradeoff: "标准 V2 卡导入后身份/背景为空，UI 上看起来不完整；但不会因为自动切分错误而污染人设。",
+    watch: "要不要在导入流程里加一步「人工分段」？还是让所有 V2 卡都只靠 description 跑？"
+  },
+  {
+    title: "内嵌世界书创建档案时复制",
+    recommendation: "卡内嵌书在创建档案时复制成 origin=profile-copy 的独立实体；档案不可变，书也随档案冻结。全局世界书保持 live reference。",
+    tradeoff: "改原书不会影响已有角色；需要「更新世界书」的显式入口。多份档案会重复存储同一本书。",
+    watch: "复制 vs 引用，哪个更符合「长线关系」的预期？如果用户改了世界书，旧角色应该跟着变吗？"
+  },
+  {
+    title: "一个档案可以开多条互不共享记忆的会话",
+    recommendation: "会话默认 memory.scope=session，长期记忆跟着会话走；档案只存人格锚点。以后可加 profile scope 做共享记忆，但不作为 MVP 默认。",
+    tradeoff: "同一角色开两条会话就是两条关系线，不共享记忆；用户可能期待「同一个角色记得我」。",
+    watch: "这是产品语义，不是纯技术选择。要先定「角色记得谁」：记得这个用户，还是记得这条时间线？"
+  },
+  {
+    title: "身份卡是会话快照，不是实时引用",
+    recommendation: "会话保存 personaSnapshot；换身份只影响之后回合，旧身份进入 personaHistory；删除身份卡后会话用快照继续。",
+    tradeoff: "改身份卡不会改旧会话，需要显式「换身份」；历史消息里的用户身份需要按当时快照记录，否则回看会串。",
+    watch: "历史消息渲染时，{{user}} 应该用当时的身份，还是当前身份？原型目前预览只用当前身份。"
+  },
+  {
+    title: "陪伴密度是原生字段，不直接吃 talkativeness",
+    recommendation: "companionDensity 作为原生必填集合（有默认值）；ST talkativeness 只在缺省时近似映射为 initiateProbability，并记录语义差异。",
+    tradeoff: "标准 V2 卡没有陪伴密度，导入后靠默认值；默认值会直接塑造产品手感，不能由实现者随手拍。",
+    watch: "主动发消息、回复延迟、回复长度这三项的产品单位是什么？默认值应该偏「安静」还是「主动」？"
+  },
+  {
+    title: "原生字段走 extensions.blur",
+    recommendation: "身份、背景、口头禅、禁忌词、说话风格、陪伴密度在原生模型里是一等字段；导出 V2 时写进 extensions.blur，未知键不销毁，导入时反向读取。",
+    tradeoff: "第三方工具看不到这些字段，但也不会破坏；导出再导入可以往返。把口头禅塞进 description 兼容性更好，但会污染原文。",
+    watch: "可接受「只在 blur 生态内完整」吗？还是宁愿牺牲字段纯度，换取在 SillyTavern 里也能看到口头禅？"
+  },
+  {
+    title: "世界书统一为 spec 数组形态",
+    recommendation: "内部只有一个 LorebookEntry 形状；ST 原生对象形态在导入时改名、取反、映射；未知扩展原样保留。中文默认关 matchWholeWords。",
+    tradeoff: "ST 的 inclusion group、timed effects、vectorized 等高级行为暂不解释，只保留；用户可能以为导入就生效。",
+    watch: "MVP 的世界书触发引擎要做到哪一步？关键词包含 + scan_depth + budget + constant + selective，够不够？"
+  },
+  {
+    title: "V3 只透传，不解释",
+    recommendation: "V3 的 assets / nickname / source / group_only_greetings / creation_date 等原样存储，导出回写；decorators 和 CBS 宏不实现。",
+    tradeoff: "V3 卡能用，但高级行为不生效；nickname 影响 {{char}} 替换，如果 MVP 不支持，用户会看到名字不对。",
+    watch: "nickname 要不要在 MVP 就支持？CHARX 资源呢，还是只做 PNG/JSON？"
+  },
+  {
+    title: "导入允许，分层警告",
+    recommendation: "导入不阻断；质量警告跟着卡走，创建档案时再提示一次，开会话时不强制阻断（除非没有开场白）。",
+    tradeoff: "用户可能带着空壳角色进入对话，体验差；阻断又会伤害导入兼容和「先导进来再说」的预期。",
+    watch: "哪些警告必须升级为硬阻断？没有 first_mes、五个字段全空、description 为空，这三个的严重程度不一样。"
+  }
+];
+
+/* ============================================================
+   5. 页面壳
+   ============================================================ */
+let state = Model.initialState();
+let currentView = "explore";
+let scenarioState = { id: null, stepIndex: 0 };
+
+function esc(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, function (char) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char];
+  });
+}
+
+function chips(items, emptyText) {
+  if (!items || !items.length) return '<span class="muted">' + esc(emptyText || "—") + "</span>";
+  return items.map(function (item) {
+    return '<span class="chip">' + esc(item) + "</span>";
+  }).join(" ");
+}
+
+function field(label, value, extraClass) {
+  return '<div class="field ' + (extraClass || "") + '"><span class="label">' + esc(label) + '</span><div class="value">' + value + "</div></div>";
+}
+
+function densityText(density) {
+  if (!density) return '<span class="muted">—</span>';
+  var delay = Array.isArray(density.replyDelayMs) ? density.replyDelayMs : [0, 0];
+  var lengthMap = { terse: "简短", balanced: "均衡", verbose: "偏长" };
+  return [
+    density.initiates ? "主动发消息：开" : "主动发消息：关",
+    "概率 " + (density.initiateProbability == null ? "—" : density.initiateProbability + "%"),
+    "延迟 " + Math.round(delay[0] / 1000) + "–" + Math.round(delay[1] / 1000) + " 秒",
+    "回复长度 " + (lengthMap[density.replyLength] || density.replyLength || "—")
+  ].join(" · ");
+}
+
+function resolveAction(action) {
+  var out = Object.assign({}, action);
+  var latestCard = state.cards[state.cards.length - 1];
+  var latestProfile = state.profiles[state.profiles.length - 1];
+  var latestPersona = state.personas[state.personas.length - 1];
+  var latestSession = state.sessions[state.sessions.length - 1];
+  var latestGlobalBook = state.lorebooks.slice().reverse().find(function (book) { return book.origin === "global"; });
+  var map = {
+    "@latestCard": latestCard && latestCard.id,
+    "@latestProfile": latestProfile && latestProfile.id,
+    "@latestPersona": latestPersona && latestPersona.id,
+    "@latestSession": latestSession && latestSession.id,
+    "@latestGlobalBook": latestGlobalBook && latestGlobalBook.id,
+    "@firstProfile": state.profiles[0] && state.profiles[0].id
+  };
+  ["cardId", "profileId", "personaId", "sessionId", "bookId"].forEach(function (key) {
+    if (typeof out[key] === "string" && out[key].charAt(0) === "@") {
+      out[key] = map[out[key]] || null;
+    }
+  });
+  return out;
+}
+
+function applyAction(action) {
+  state = Model.reduce(state, resolveAction(action));
+}
+
+function dispatch(action) {
+  applyAction(action);
+  render();
+}
+
+function render() {
+  renderActivity();
+  renderImportReport();
+  renderState();
+  renderJson();
+  renderFreeActions();
+  renderScenarios();
+  renderPreview();
+  renderCounts();
+}
+
+function renderCounts() {
+  var counts = [];
+  if (state.cards.length) counts.push("角色卡 " + state.cards.length);
+  if (state.profiles.length) counts.push("档案 " + state.profiles.length);
+  if (state.lorebooks.length) counts.push("世界书 " + state.lorebooks.length);
+  if (state.personas.length) counts.push("身份卡 " + state.personas.length);
+  if (state.sessions.length) counts.push("会话 " + state.sessions.length);
+  document.getElementById("state-counts").textContent = counts.length ? counts.join(" · ") : "空白";
+}
+
+function renderActivity() {
+  var root = document.getElementById("activity");
+  if (!state.activity.length) {
+    root.innerHTML = '<p class="hint">还没有操作。左侧自由操作或下方走查都可以开始。</p>';
+    return;
+  }
+  root.innerHTML = state.activity.map(function (item) {
+    var mark = item.kind === "error" ? "拒绝" : item.kind === "warn" ? "注意" : "OK";
+    return '<div class="activity-item ' + item.kind + '"><span class="mark">' + mark + '</span><span>' + esc(item.text) + "</span></div>";
+  }).join("");
+}
+
+function renderImportReport() {
+  var root = document.getElementById("import-report");
+  if (!state.lastImport) {
+    root.innerHTML = "";
+    return;
+  }
+  var warnings = state.lastImport.warnings || [];
+  root.innerHTML = '<details class="import-report" open><summary>最近一次导入：' + esc(state.lastImport.title) + '</summary>' +
+    '<ul>' + state.lastImport.conversion.map(function (line) { return "<li>" + esc(line) + "</li>"; }).join("") + "</ul>" +
+    (warnings.length
+      ? warnings.map(function (warning) { return '<div class="warn-line">' + esc(warning.text) + "</div>"; }).join("")
+      : '<div class="warn-line ok-line">没有质量警告。</div>') +
+    "</details>";
+}
+
+function renderState() {
+  var root = document.getElementById("state-root");
+  var sections = [];
+
+  if (state.cards.length) {
+    sections.push(section("角色卡", state.cards.map(renderCard)));
+  }
+  if (state.profiles.length) {
+    sections.push(section("角色档案", state.profiles.map(renderProfile)));
+  }
+  if (state.lorebooks.length) {
+    sections.push(section("世界书", state.lorebooks.map(renderLorebook)));
+  }
+  if (state.personas.length) {
+    sections.push(section("用户身份卡", state.personas.map(renderPersona)));
+  }
+  if (state.sessions.length) {
+    sections.push(section("会话", state.sessions.map(renderSession)));
+  }
+
+  root.innerHTML = sections.length
+    ? sections.join("")
+    : '<div class="empty-state">还没有任何实体。点右侧「一键准备演示」，或从下方走查开始。</div>';
+}
+
+function section(title, items) {
+  return '<div class="state-section"><h3>' + esc(title) + '</h3><div class="entity-list">' + items.join("") + "</div></div>";
+}
+
+function renderCard(card) {
+  var staleProfiles = state.profiles.filter(function (profile) {
+    return profile.cardId === card.id && profile.cardVersion < card.version;
+  });
+  var warningBadge = card.source.warnings.length
+    ? '<span class="badge warn">' + card.source.warnings.length + " 条警告</span>"
+    : '<span class="badge good">字段完整</span>';
+  var style = card.definition.speakingStyle;
+  var depth = card.promptOverrides.depth;
+  var details = [
+    ["提示词覆盖", "system: " + (card.promptOverrides.system || "（空）") + "\npost_history: " + (card.promptOverrides.postHistory || "（空）") + "\ndepth_prompt: " + (depth ? depth.prompt + "（depth " + depth.depth + " / " + depth.role + "）" : "（无）")],
+    ["元信息", "creator: " + (card.meta.creator || "—") + "\nnotes: " + (card.meta.notes || "—") + "\ntags: " + (card.meta.tags.join(" / ") || "—") + "\ncharacter_version: " + (card.meta.characterVersion || "—")],
+    ["来源警告", card.source.warnings.length ? card.source.warnings.map(function (w) { return "[" + w.code + "] " + w.text; }).join("\n") : "（无）"]
+  ];
+
+  return '<article class="entity">' +
+    '<div class="entity-head"><div><h4>' + esc(card.name) + '</h4><div class="sub">角色卡 · ' + esc(card.source.spec) + ' · id ' + esc(card.id) + '</div></div>' +
+    '<div class="badges"><span class="badge accent">v' + card.version + '</span>' + warningBadge +
+    (staleProfiles.length ? '<span class="badge warn">' + staleProfiles.length + " 份旧版档案</span>" : "") + "</div></div>" +
+    '<div class="field-grid">' +
+    field("身份", card.definition.identity ? esc(card.definition.identity) : '<span class="muted">未提供（V2 无此字段）</span>') +
+    field("性格", esc(card.definition.personality || "—")) +
+    field("背景故事", card.definition.backstory ? esc(card.definition.backstory) : '<span class="muted">未提供</span>', "full") +
+    field("场景", esc(card.definition.scenario || "—"), "full") +
+    field("口头禅", chips(card.definition.catchphrases, "未提供")) +
+    field("禁忌词", chips(card.definition.tabooWords, "未提供")) +
+    field("说话风格", esc(style.tone || "—") + " / " + esc(style.rhythm || "—")) +
+    field("语言指纹样本", style.samples.length + " 段（来自 mes_example）") +
+    field("陪伴密度", densityText(card.definition.companionDensity), "full") +
+    field("开场白", "首条 " + (card.definition.greetings.first ? "有" : "空") + " · 额外 " + card.definition.greetings.alternates.length + " 条") +
+    field("内嵌世界书", card.lorebookId ? esc((state.lorebooks.find(function (b) { return b.id === card.lorebookId; }) || {}).name || card.lorebookId) : '<span class="muted">无</span>') +
+    "</div>" +
+    detailsBlock("来源与提示词覆盖", details.map(function (row) {
+      return "【" + row[0] + "】\n" + row[1];
+    }).join("\n\n")) +
+    "</article>";
+}
+
+function renderProfile(profile) {
+  var card = state.cards.find(function (c) { return c.id === profile.cardId; });
+  var stale = card && card.version > profile.cardVersion;
+  var identity = profile.anchors.identity
+    ? esc(profile.anchors.identity)
+    : '<span class="muted">空</span>' + (profile.anchors.identityFallback ? ' <span class="badge warn">回退到 description</span>' : "");
+  var backstory = profile.anchors.backstory
+    ? esc(profile.anchors.backstory)
+    : '<span class="muted">空</span>' + (profile.anchors.backstoryFallback ? ' <span class="badge warn">回退到 description</span>' : "");
+  var book = profile.lorebookId ? state.lorebooks.find(function (b) { return b.id === profile.lorebookId; }) : null;
+  var fingerprint = profile.languageFingerprint;
+
+  return '<article class="entity">' +
+    '<div class="entity-head"><div><h4>' + esc(profile.name) + '</h4><div class="sub">角色档案 · id ' + esc(profile.id) + '</div></div>' +
+    '<div class="badges"><span class="badge accent">源卡 v' + profile.cardVersion + '</span>' +
+    (stale ? '<span class="badge warn">来源卡已更新到 v' + card.version + '</span>' : "") +
+    '<span class="badge">不可变</span></div></div>' +
+    '<div class="field-grid">' +
+    field("身份", identity) +
+    field("性格", esc(profile.anchors.personality || "—")) +
+    field("背景故事", backstory, "full") +
+    field("场景", esc(profile.anchors.scenario || "—"), "full") +
+    field("语言样本", fingerprint.samples.length + " 段") +
+    field("口头禅", chips(fingerprint.catchphrases, "空")) +
+    field("禁忌词", chips(fingerprint.tabooWords, "空")) +
+    field("说话规则", fingerprint.rules.length ? fingerprint.rules.map(function (rule) { return "· " + esc(rule); }).join("<br>") : '<span class="muted">空</span>', "full") +
+    field("陪伴密度", densityText(profile.companionDensity), "full") +
+    field("世界书副本", book ? esc(book.name) : '<span class="muted">无</span>') +
+    field("导入警告", profile.warnings.length ? profile.warnings.length + " 条（随档案冻结）" : "无") +
+    "</div>" +
+    detailsBlock("提示词覆盖与锚点原文", "【system】\n" + (profile.promptOverrides.system || "（空）") +
+      "\n\n【post_history】\n" + (profile.promptOverrides.postHistory || "（空）") +
+      "\n\n【descriptionRaw】\n" + (profile.anchors.descriptionRaw || "（空）")) +
+    "</article>";
+}
+
+function renderLorebook(book) {
+  var originMap = { card: "卡内嵌", "profile-copy": "档案快照副本", global: "全局导入" };
+  var modeNote = book.origin === "global" ? "绑定到会话时是 live reference" : "绑定到会话时是 snapshot";
+  var entries = book.entries.map(function (entry) {
+    var flags = [];
+    if (entry.constant) flags.push('<span class="badge accent">常驻</span>');
+    if (entry.selective) flags.push('<span class="badge">选择性</span>');
+    if (!entry.enabled) flags.push('<span class="badge muted">已禁用</span>');
+    if (entry.matchWholeWords) flags.push('<span class="badge warn">整词匹配</span>');
+    return '<div class="entry ' + (entry.enabled ? "" : "disabled") + '">' +
+      '<div class="entry-head"><span class="chip key">' + (entry.keys.length ? chips(entry.keys) : "常驻") + '</span>' +
+      '<span class="badge">order ' + entry.insertionOrder + '</span>' +
+      '<span class="badge">' + esc(entry.position) + '</span>' + flags.join("") + '</div>' +
+      "<p>" + esc(entry.content) + "</p>" +
+      (entry.secondaryKeys.length ? '<div class="sub">次级关键词：' + chips(entry.secondaryKeys) + "</div>" : "") +
+      (entry.depth != null ? '<div class="sub">depth ' + entry.depth + (entry.role ? " · " + esc(entry.role) : "") + "</div>" : "") +
+      "</div>";
+  }).join("");
+
+  return '<article class="entity">' +
+    '<div class="entity-head"><div><h4>' + esc(book.name) + '</h4><div class="sub">世界书 · ' + esc(originMap[book.origin] || book.origin) + ' · ' + esc(book.source.format) + '</div></div>' +
+    '<div class="badges"><span class="badge">' + book.entries.length + ' 条</span><span class="badge ' + (book.origin === "global" ? "warn" : "") + '">' + esc(modeNote) + "</span></div></div>" +
+    '<div class="field-grid">' +
+    field("扫描深度", String(book.defaults.scanDepth)) +
+    field("注入预算", book.defaults.tokenBudget + " tokens") +
+    field("递归扫描", book.defaults.recursiveScanning ? "开" : "关") +
+    field("整词匹配", "关（" + esc(book.defaults.note) + "）") +
+    "</div>" +
+    '<div class="entry-list" style="margin-top:10px">' + entries + "</div>" +
+    (book.conversion.length ? detailsBlock("导入转换", book.conversion.map(function (line) { return "· " + line; }).join("\n")) : "") +
+    "</article>";
+}
+
+function renderPersona(persona) {
+  var bound = state.sessions.filter(function (session) {
+    return session.personaId === persona.id || (session.personaHistory || []).some(function (h) { return h.personaId === persona.id; });
+  }).length;
+  return '<article class="entity">' +
+    '<div class="entity-head"><div><h4>' + esc(persona.name) + '</h4><div class="sub">用户身份卡 · id ' + esc(persona.id) + '</div></div>' +
+    '<div class="badges"><span class="badge accent">v' + persona.version + '</span>' + (bound ? '<span class="badge">' + bound + ' 个会话</span>' : "") + "</div></div>" +
+    '<div class="field-grid">' +
+    field("身份", esc(persona.identity || "—")) +
+    field("说话风格", esc(persona.speakingStyle || "—")) +
+    field("描述", esc(persona.description || "—"), "full") +
+    "</div></article>";
+}
+
+function renderSession(session) {
+  var profile = state.profiles.find(function (p) { return p.id === session.profileId; });
+  var bindings = session.lorebookBindings.map(function (binding) {
+    var book = state.lorebooks.find(function (b) { return b.id === binding.lorebookId; });
+    return '<span class="chip">' + esc(book ? book.name : binding.lorebookId) + " · " + esc(binding.mode) + "</span>";
+  }).join(" ") || '<span class="muted">无</span>';
+  var messages = session.memory.shortTerm.length
+    ? session.memory.shortTerm.map(function (message) {
+        return "用户（" + (message.personaName || session.personaSnapshot.name) + "）：" + message.text;
+      }).join("\n")
+    : "（还没有消息）";
+  var history = session.personaHistory.length
+    ? session.personaHistory.map(function (h) { return h.name + "（前 " + h.turns + " 条）"; }).join(" → ")
+    : "（无）";
+
+  return '<article class="entity">' +
+    '<div class="entity-head"><div><h4>' + esc(session.title) + '</h4><div class="sub">会话 · id ' + esc(session.id) + ' · 档案 v' + session.profileVersion + '</div></div>' +
+    '<div class="badges"><span class="badge good">' + esc(session.status) + '</span>' +
+    (session.personaDetached ? '<span class="badge warn">身份卡已删除 · 用快照</span>' : "") +
+    '<span class="badge">memory: ' + esc(session.memory.scope) + '</span></div></div>' +
+    '<div class="field-grid">' +
+    field("角色档案", profile ? esc(profile.name) + "（v" + profile.cardVersion + "）" : "（缺失）") +
+    field("当前身份卡", esc(session.personaSnapshot.name) + (session.personaId ? "" : "（快照）")) +
+    field("身份卡历史", esc(history), "full") +
+    field("世界书绑定", bindings, "full") +
+    field("最近消息", messages, "full") +
+    "</div>" +
+    '<div style="margin-top:10px"><button type="button" class="btn mini" data-session-preview="' + esc(session.id) + '">预览这个会话</button></div>' +
+    "</article>";
+}
+
+function detailsBlock(summary, text) {
+  return '<details><summary>' + esc(summary) + '</summary><div class="details-body"><pre>' + esc(text) + "</pre></div></details>";
+}
+
+function renderJson() {
+  document.getElementById("json-dump").textContent = JSON.stringify({
+    cards: state.cards,
+    profiles: state.profiles,
+    lorebooks: state.lorebooks,
+    personas: state.personas,
+    sessions: state.sessions
+  }, null, 2);
+}
+
+function renderFreeActions() {
+  var root = document.getElementById("free-root");
+  root.innerHTML = FREE_GROUPS.map(function (group) {
+    return '<div class="free-group"><h3>' + esc(group.title) + '</h3><div class="buttons">' +
+      group.actions.map(function (item) {
+        return '<button type="button" class="btn" data-free="' + esc(item.key) + '">' +
+          '<span class="btn-title">' + esc(item.label) + '</span>' +
+          '<span class="btn-note">' + esc(item.note) + "</span></button>";
+      }).join("") + "</div></div>";
+  }).join("");
+}
+
+function renderScenarios() {
+  var tabs = document.getElementById("scenario-tabs");
+  tabs.innerHTML = SCENARIOS.map(function (scenario) {
+    return '<button type="button" class="scenario-tab ' + (scenarioState.id === scenario.id ? "active" : "") + '" data-scenario="' + esc(scenario.id) + '">' + esc(scenario.title) + "</button>";
+  }).join("");
+
+  var root = document.getElementById("scenario-root");
+  if (!scenarioState.id) {
+    root.innerHTML = '<p class="hint">选一个走查。每个走查会重置当前状态，从固定起点开始。</p>';
+    return;
+  }
+  var scenario = SCENARIOS.find(function (item) { return item.id === scenarioState.id; });
+  if (!scenario) return;
+
+  var steps = scenario.steps.map(function (step, index) {
+    var status = index < scenarioState.stepIndex ? "done" : index === scenarioState.stepIndex ? "current" : "upcoming";
+    return '<li class="step ' + status + '">' +
+      '<span class="num">' + (index < scenarioState.stepIndex ? "✓" : index + 1) + "</span>" +
+      '<div><h4>' + esc(step.label) + "</h4><p>" + esc(step.watch) + "</p>" +
+      (status === "current"
+        ? '<div class="step-action"><button type="button" class="btn mini" data-scenario-step="' + esc(scenario.id) + "|" + index + '">执行这一步</button></div>'
+        : "") +
+      "</div></li>";
+  }).join("");
+
+  var done = scenarioState.stepIndex >= scenario.steps.length;
+  root.innerHTML = '<p class="scenario-intro">' + esc(scenario.intro) + '</p>' +
+    '<p class="scenario-meta">' + scenario.steps.length + " 步 · 从空白状态开始 · 每一步都会把结果写进左侧状态</p>" +
+    '<ol class="steps">' + steps + "</ol>" +
+    (done
+      ? '<div class="scenario-done"><span>走查完成。现在可以在左侧自由操作，或换一个走查。</span><button type="button" class="btn mini" data-scenario-start="' + esc(scenario.id) + '">重新开始</button></div>'
+      : '<div class="scenario-done" style="background:#faf6ee;color:#5c5144"><span>想从头来？</span><button type="button" class="btn mini" data-scenario-start="' + esc(scenario.id) + '">重置到起点</button></div>');
+}
+
+function renderPreview() {
+  var root = document.getElementById("preview-root");
+  var preview = state.preview;
+  if (!preview) {
+    root.innerHTML = '<p class="hint">还没有预览。先开启会话并发送一条消息，再点「预览本轮上下文」。</p>';
+    return;
+  }
+  var warnings = preview.warnings.length
+    ? '<div class="preview-warnings">' + preview.warnings.map(function (warning) {
+        return '<div class="warn-line">' + esc(warning) + "</div>";
+      }).join("") + "</div>"
+    : "";
+
+  var sections = preview.sections.map(function (section, index) {
+    var empty = !section.text || section.text === "（无）" || section.text === "（还没有消息）";
+    return '<li class="prompt-section">' +
+      '<div class="prompt-section-head"><span class="order">' + (index + 1) + '</span><span class="label">' + esc(section.label) + '</span><span class="note">' + esc(section.note) + '</span></div>' +
+      '<pre class="' + (empty ? "empty-text" : "") + '">' + esc(section.text || "（空）") + "</pre>" +
+      "</li>";
+  }).join("");
+
+  var matched = preview.matched.length
+    ? '<table class="match-table"><thead><tr><th>命中条目</th><th>来源书</th><th>位置</th><th>order</th><th>绑定</th></tr></thead><tbody>' +
+      preview.matched.map(function (entry) {
+        return "<tr><td>" + esc(entry.keys.join(" / ") || "常驻") + "</td><td>" + esc(entry.bookName) + "</td><td>" + esc(entry.position) + "</td><td>" + entry.insertionOrder + "</td><td>" + esc(entry.bindingMode) + "</td></tr>";
+      }).join("") + "</tbody></table>"
+    : '<p class="hint" style="margin-top:12px">本轮没有世界书条目命中。</p>';
+
+  root.innerHTML = '<div class="preview-summary"><span><b>' + esc(preview.sessionTitle) + '</b> · 档案 v' + preview.profileVersion + ' · 身份卡 ' + esc(preview.personaName) + '</span>' +
+    '<span>约 ' + preview.totalTokens + ' tokens · ' + preview.matched.length + ' 条世界书命中</span></div>' +
+    warnings +
+    '<ol class="prompt-flow">' + sections + "</ol>" +
+    '<h3 style="font-size:15px;margin-top:18px">命中的世界书条目</h3>' + matched +
+    '<p class="hint" style="margin-top:12px">原型只做数据拼装，不生成角色回复；顺序是示意，用来暴露字段和绑定的关系，不是最终提示词编排。</p>';
+}
+
+/* ============================================================
+   6. 事件与启动
+   ============================================================ */
+function switchView(view) {
+  currentView = view;
+  document.getElementById("view-tabs").querySelectorAll("button").forEach(function (button) {
+    button.classList.toggle("active", button.dataset.view === view);
+  });
+  document.querySelectorAll(".view").forEach(function (section) {
+    section.hidden = section.id !== "view-" + view;
+  });
+}
+
+function startScenario(id) {
+  var scenario = SCENARIOS.find(function (item) { return item.id === id; });
+  if (!scenario) return;
+  state = Model.initialState();
+  state.activity = [{ kind: "ok", text: "走查「" + scenario.title + "」已重置到起点。" }];
+  scenarioState = { id: id, stepIndex: 0 };
+  render();
+}
+
+function renderSchema() {
+  var root = document.getElementById("schema-root");
+  root.innerHTML = SCHEMA_ENTITIES.map(function (entity) {
+    return '<section class="schema-entity"><h3>' + esc(entity.name) + '</h3><p class="entity-note">' + esc(entity.note) + '</p>' +
+      '<table class="schema-table"><thead><tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th><th>V2 来源</th></tr></thead><tbody>' +
+      entity.fields.map(function (row) {
+        return "<tr><td><code>" + esc(row[0]) + "</code></td><td class=\"type\">" + esc(row[1]) + "</td><td>" + esc(row[2]) + "</td><td>" + esc(row[3]) + "</td><td>" + esc(row[4]) + "</td></tr>";
+      }).join("") + "</tbody></table></section>";
+  }).join("");
+}
+
+function renderMapping() {
+  var root = document.getElementById("mapping-root");
+  root.innerHTML = MAPPING_SECTIONS.map(function (section) {
+    return '<section class="schema-entity"><h3>' + esc(section.title) + '</h3><p class="entity-note">' + esc(section.note) + '</p>' +
+      '<table class="schema-table mapping-table"><thead><tr>' + section.headers.map(function (header) { return "<th>" + esc(header) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+      section.rows.map(function (row) {
+        return "<tr>" + row.map(function (cell, index) {
+          return index === 0 ? "<td><code>" + esc(cell) + "</code></td>" : "<td>" + esc(cell) + "</td>";
+        }).join("") + "</tr>";
+      }).join("") + "</tbody></table></section>";
+  }).join("");
+}
+
+function renderDecisions() {
+  var root = document.getElementById("decisions-root");
+  root.innerHTML = DECISIONS.map(function (decision, index) {
+    return '<article class="decision"><span class="badge accent tag">决策 ' + (index + 1) + '</span>' +
+      "<h3>" + esc(decision.title) + "</h3>" +
+      '<div class="row"><b>我的倾向：</b>' + esc(decision.recommendation) + "</div>" +
+      '<div class="row"><b>代价：</b>' + esc(decision.tradeoff) + "</div>" +
+      '<div class="row watch"><b>要你判断：</b>' + esc(decision.watch) + "</div></article>";
+  }).join("");
+}
+
+document.addEventListener("click", function (event) {
+  var viewButton = event.target.closest("[data-view]");
+  if (viewButton) {
+    switchView(viewButton.dataset.view);
+    return;
+  }
+
+  var freeButton = event.target.closest("[data-free]");
+  if (freeButton) {
+    var free = null;
+    FREE_GROUPS.forEach(function (group) {
+      group.actions.forEach(function (item) { if (item.key === freeButton.dataset.free) free = item; });
+    });
+    if (free) dispatch(free.action);
+    return;
+  }
+
+  var scenarioTab = event.target.closest("[data-scenario]");
+  if (scenarioTab) {
+    startScenario(scenarioTab.dataset.scenario);
+    return;
+  }
+
+  var startButton = event.target.closest("[data-scenario-start]");
+  if (startButton) {
+    startScenario(startButton.dataset.scenarioStart);
+    return;
+  }
+
+  var stepButton = event.target.closest("[data-scenario-step]");
+  if (stepButton) {
+    var parts = stepButton.dataset.scenarioStep.split("|");
+    var scenario = SCENARIOS.find(function (item) { return item.id === parts[0]; });
+    var index = Number(parts[1]);
+    if (!scenario || !scenario.steps[index]) return;
+    var step = scenario.steps[index];
+    step.actions.forEach(function (action) { applyAction(action); });
+    scenarioState.stepIndex = index + 1;
+    render();
+    return;
+  }
+
+  var previewButton = event.target.closest("[data-session-preview]");
+  if (previewButton) {
+    dispatch({ type: "PREVIEW_CONTEXT", sessionId: previewButton.dataset.sessionPreview });
+    return;
+  }
+});
+
+renderSchema();
+renderMapping();
+renderDecisions();
+render();
+</script>
+</body>
+</html>
