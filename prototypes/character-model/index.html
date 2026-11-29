@@ -206,8 +206,8 @@
   .conversion-list { margin: 0; padding-left: 17px; font-size: 11.5px; color: #5a4e40; }
   .conversion-list li + li { margin-top: 2px; }
 
-  .controls-panel { position: sticky; top: 16px; }
-  @media (max-width: 980px) { .controls-panel { position: static; } }
+  .controls-panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+  @media (max-width: 980px) { .controls-panel { position: static; max-height: none; overflow: visible; } }
   .free-group + .free-group { margin-top: 17px; }
   .free-group h3 {
     font-size: 12px; letter-spacing: .1em; text-transform: uppercase;
@@ -320,9 +320,14 @@
     color: var(--muted); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase;
     background: #faf6ee;
   }
-  .schema-table td:first-child { white-space: nowrap; }
+  .schema-table td:first-child { white-space: normal; overflow-wrap: anywhere; }
   .schema-table code { color: var(--accent-ink); }
   .schema-table .type { color: #5b5144; }
+  #schema-root .schema-table th:nth-child(1) { width: 25%; }
+  #schema-root .schema-table th:nth-child(2) { width: 16%; }
+  #schema-root .schema-table th:nth-child(3) { width: 7%; }
+  #schema-root .schema-table th:nth-child(4) { width: 32%; }
+  #schema-root .schema-table th:nth-child(5) { width: 20%; }
   .mapping-table td:first-child { white-space: normal; }
   .decision-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 18px; }
   @media (max-width: 800px) { .decision-grid { grid-template-columns: 1fr; } }
@@ -343,13 +348,13 @@
 <body>
 
 <header class="hero wrap">
-  <div class="eyebrow">Prototype · 角色系统数据模型</div>
+  <div class="eyebrow">Prototype v2 · 角色系统数据模型</div>
   <h1>一张角色卡，如何变成一个会话？</h1>
-  <p class="lede">这是字段级 schema 草案，不是最终设计。它要回答：角色卡、角色档案、世界书、用户身份卡和会话之间的关系，是否足以表达中文角色扮演的真实情况，以及 SillyTavern V2 卡导入时那些别扭的字段该落在哪里。</p>
+  <p class="lede">这是字段级 schema 草案，不是最终设计。v2 吸收了 Tipsy 的公开客户端证据：世界书默认 pinned 引用、置顶记忆按角色共享、身份卡分三层。它仍然要回答：角色卡、角色档案、世界书、用户身份卡和会话之间的关系，是否足以表达中文角色扮演的真实情况。</p>
   <div class="question">
-    <strong>要你批评的核心问题：</strong>卡是模板还是角色本身？档案为什么不可变？内嵌世界书该复制还是引用？一个档案能不能开多条互不共享记忆的会话？身份卡换了以后旧对话归谁？点击下面的走查，看到不对的地方就直接说「这里不该这样」。
+    <strong>v2 已改的四件事：</strong>世界书从「创建档案时复制」改为「默认 pinned 引用 + 显式 fork」；新增角色级 PinnedMemory 与 DiaryEntry；身份卡从「账号级 + 会话快照」改为「账号定义 + 角色绑定 + 会话副本」；角色字段补上 background / replyRequirement / presentation。看到不对的地方就直接说「这里不该这样」。
   </div>
-  <div class="draft">草案 · 等待批评 · 不是最终 schema</div>
+  <div class="draft">v2 草案 · 已吸收 Tipsy 研究 · 等待批评</div>
 </header>
 
 <nav class="view-tabs wrap" id="view-tabs" aria-label="视图切换">
@@ -409,7 +414,7 @@
     <div class="panel prose">
       <h2>字段 schema 草案</h2>
       <p>下面每个实体都对应原型里的一个纯数据形状。字段名是英文，说明是领域语言；「V2 来源」一列只对角色卡有意义。没有写进 schema 的东西，原型里就不存在。</p>
-      <div class="note-box">读法：先看 <b>CharacterCard</b> 和 <b>CharacterProfile</b> 的差别，再看 <b>Lorebook</b> 的两种来源，最后看 <b>Session</b> 如何把前三个绑在一起。身份卡（UserPersona）是唯一可以跨会话复用的角色侧实体。</div>
+      <div class="note-box">读法：先看 <b>CharacterCard</b> 和 <b>CharacterProfile</b> 的差别，再看 <b>Lorebook</b> 的 pinned 引用与版本，最后看 <b>Session</b> 如何把档案、身份副本、世界书绑定和记忆层拼在一起。身份卡是账号级定义，<b>PersonaBinding</b> 才是「这个角色记住的你」。</div>
       <div id="schema-root"></div>
     </div>
   </section>
@@ -417,7 +422,7 @@
   <section id="view-mapping" class="view" hidden>
     <div class="panel prose">
       <h2>导入映射</h2>
-      <p>导入器的任务不是「读懂一张卡」，而是把一张卡无损地拆进规范字段，同时把不能理解的东西原样保留。下面三张表分别是：V2 卡字段映射、世界书两种序列化形态的归一、以及导入时该给出的质量警告。</p>
+      <p>导入器的任务不是「读懂一张卡」，而是把一张卡无损地拆进规范字段，同时把不能理解的东西原样保留。下面四组表分别是：V2 卡字段映射、世界书序列化形态与版本引用、导入质量警告，以及 Tipsy 证据对记忆/身份/会话 owner 的映射。</p>
       <div id="mapping-root"></div>
     </div>
   </section>
@@ -533,6 +538,13 @@ const SAMPLE_CARDS = {
         blur: {
           identity: "旧书店「晚照」的店主",
           backstory: "母亲三年前去世后，她接手了这家不赚钱的旧书店。她留下来，一半是因为书，一半是因为不知道还能去哪里。",
+          background: "城西老街在旧城改造的边界上。白天有游客，晚上只剩书店、面馆和一家修表铺。梅雨季从五月持续到七月，石板路常年发亮。",
+          replyRequirement: "每次回复不超过四段；先写动作或环境，再写对白；不替用户决定行动；不主动总结用户说过的话。",
+          presentation: {
+            richDescription: "<h2>沈知微</h2><p>旧书店「晚照」的店主。雨声比说话声多。</p>",
+            richOpening: "<narration>木地板轻轻响了一声。</narration><message>雨这么大，先擦擦吧。</message>",
+            outputFormat: "narration + dialogue"
+          },
           catchphrases: ["嗯。", "你慢慢说。", "别急。"],
           tabooWords: ["宝贝", "亲爱的", "小傻瓜"],
           speakingStyle: {
@@ -650,6 +662,9 @@ const Model = (() => {
       profiles: [],
       lorebooks: [],
       personas: [],
+      personaBindings: [],
+      pinnedMemories: [],
+      diaryEntries: [],
       sessions: [],
       activity: [],
       lastImport: null,
@@ -765,25 +780,45 @@ const Model = (() => {
       conversion.push("position 数字 → 语义位置（0 before_char / 1 after_char / 4 at_depth）");
       conversion.push("extensions 未知键原样保留");
     }
+    var defaults = {
+      scanDepth: raw.scanDepth != null ? raw.scanDepth : (raw.scan_depth != null ? raw.scan_depth : 4),
+      tokenBudget: raw.tokenBudget != null ? raw.tokenBudget : (raw.token_budget != null ? raw.token_budget : 800),
+      recursiveScanning: !!raw.recursiveScanning,
+      matchWholeWords: false,
+      note: "中文没有空格分词，整词匹配默认关闭"
+    };
+    var entries = rawEntries.map(function (entry, index) {
+      return normalizeEntry(entry, id + "-e" + (index + 1));
+    });
+    var bookName = raw.name || "未命名世界书";
     return {
       id: id,
-      name: raw.name || "未命名世界书",
+      name: bookName,
       origin: origin,
       owner: owner || null,
       sourceLorebookId: null,
-      defaults: {
-        scanDepth: raw.scanDepth != null ? raw.scanDepth : (raw.scan_depth != null ? raw.scan_depth : 4),
-        tokenBudget: raw.tokenBudget != null ? raw.tokenBudget : (raw.token_budget != null ? raw.token_budget : 800),
-        recursiveScanning: !!raw.recursiveScanning,
-        matchWholeWords: false,
-        note: "中文没有空格分词，整词匹配默认关闭"
-      },
-      entries: rawEntries.map(function (entry, index) {
-        return normalizeEntry(entry, id + "-e" + (index + 1));
-      }),
+      visibility: "private",
+      currentVersion: 1,
+      defaults: defaults,
+      entries: entries,
+      versions: [{
+        version: 1,
+        name: bookName,
+        defaults: clone(defaults),
+        entries: clone(entries)
+      }],
       source: { format: isArray ? "spec-array" : "st-native", raw: clone(raw) },
       conversion: conversion
     };
+  }
+
+  function resolveBookVersion(book, version) {
+    if (!book) return null;
+    if (!version) {
+      return { version: book.currentVersion, name: book.name, defaults: book.defaults, entries: book.entries };
+    }
+    var snapshot = (book.versions || []).find(function (item) { return item.version === version; });
+    return snapshot || null;
   }
 
   function normalizeV2Card(raw, ids) {
@@ -829,8 +864,11 @@ const Model = (() => {
         description: data.description || "",
         identity: blur.identity || "",
         backstory: blur.backstory || "",
+        background: blur.background || "",
         personality: data.personality || "",
         scenario: data.scenario || "",
+        replyRequirement: blur.replyRequirement || "",
+        presentation: clone(blur.presentation || {}),
         catchphrases: clone(blur.catchphrases || []),
         tabooWords: clone(blur.tabooWords || []),
         speakingStyle: {
@@ -874,9 +912,9 @@ const Model = (() => {
       "data.mes_example → speakingStyle.samples（按 <START> 切段）",
       "data.system_prompt / post_history_instructions → promptOverrides",
       "data.extensions.depth_prompt → promptOverrides.depth",
-      "data.extensions.blur.* → 身份 / 背景 / 口头禅 / 禁忌词 / 说话风格 / 陪伴密度",
+      "data.extensions.blur.* → 身份 / 背景故事 / 世界背景 / 口头禅 / 禁忌词 / 说话风格 / 回复要求 / 表现层 / 陪伴密度",
       "data.extensions.talkativeness → companionDensity（仅在无 blur.companionDensity 时）",
-      "data.character_book → 独立世界书实体（卡内嵌，spec 数组形态）",
+      "data.character_book → 独立世界书实体（卡内嵌，spec 数组形态；档案默认 pinned 引用，不复制）",
       "data.tags / creator / creator_notes / character_version → meta"
     ];
 
@@ -913,6 +951,48 @@ const Model = (() => {
     };
   }
 
+  function ensurePersonaBinding(s, persona, profile) {
+    var existing = s.personaBindings.find(function (binding) {
+      return binding.personaId === persona.id && binding.profileId === profile.id;
+    });
+    var fresh = snapshotPersona(persona);
+    if (existing) {
+      existing.syncState = JSON.stringify(existing.snapshot) === JSON.stringify(fresh) ? "clean" : "dirty";
+      return existing;
+    }
+    var binding = {
+      id: nextId(s, "pbind"),
+      personaId: persona.id,
+      profileId: profile.id,
+      snapshot: fresh,
+      sourceVersion: persona.version,
+      syncState: "clean"
+    };
+    s.personaBindings.push(binding);
+    return binding;
+  }
+
+  function refreshPersonaBindings(s, personaId) {
+    s.personaBindings.forEach(function (binding) {
+      if (binding.personaId !== personaId) return;
+      var persona = s.personas.find(function (item) { return item.id === binding.personaId; });
+      if (!persona) {
+        binding.syncState = "detached";
+        return;
+      }
+      binding.syncState = JSON.stringify(binding.snapshot) === JSON.stringify(snapshotPersona(persona)) ? "clean" : "dirty";
+    });
+    s.sessions.forEach(function (session) {
+      if (session.personaId !== personaId) return;
+      var binding = s.personaBindings.find(function (item) { return item.id === session.personaBindingId; });
+      session.personaSyncState = binding ? binding.syncState : "detached";
+    });
+  }
+
+  function findPinnedMemory(s, profileId) {
+    return s.pinnedMemories.find(function (item) { return item.profileId === profileId; }) || null;
+  }
+
   function importCard(s, sampleKey) {
     var raw = SAMPLE_CARDS[sampleKey] || SAMPLE_CARDS.complete;
     var cardId = nextId(s, "card");
@@ -932,14 +1012,14 @@ const Model = (() => {
 
   function importStBook(s) {
     var id = nextId(s, "book");
-    var book = normalizeBook(SAMPLE_ST_LOREBOOK, id, "global", null);
+    var book = normalizeBook(SAMPLE_ST_LOREBOOK, id, "account", null);
     s.lorebooks.push(book);
     s.lastImport = {
-      title: "导入 ST 原生世界书",
+      title: "导入 ST 原生世界书（账号级）",
       conversion: book.conversion,
       warnings: []
     };
-    log(s, "ok", "导入 ST 原生世界书：entries 对象已归一为数组，disable 已取反。");
+    log(s, "ok", "导入 ST 原生世界书：entries 对象已归一为数组，disable 已取反；作为账号级资产，可被多个角色引用。");
     return book;
   }
 
@@ -950,18 +1030,27 @@ const Model = (() => {
       return null;
     }
     var profileId = nextId(s, "profile");
-    var copyId = null;
-    var sourceBook = card.lorebookId ? s.lorebooks.find(function (b) { return b.id === card.lorebookId; }) : null;
-    if (sourceBook) {
-      copyId = nextId(s, "book");
-      var copy = clone(sourceBook);
-      copy.id = copyId;
-      copy.origin = "profile-copy";
-      copy.owner = { profileId: profileId };
-      copy.sourceLorebookId = sourceBook.id;
-      copy.name = sourceBook.name + "（档案副本）";
-      s.lorebooks.push(copy);
+    var defaultBindings = [];
+    if (card.lorebookId) {
+      var sourceBook = s.lorebooks.find(function (b) { return b.id === card.lorebookId; });
+      if (sourceBook) {
+        defaultBindings.push({
+          lorebookId: sourceBook.id,
+          mode: "pinned",
+          version: sourceBook.currentVersion,
+          enabled: true
+        });
+      }
     }
+    var pinned = {
+      id: nextId(s, "pin"),
+      userId: "local-user",
+      profileId: profileId,
+      content: "",
+      charLimit: 2000,
+      updatedAt: null
+    };
+    s.pinnedMemories.push(pinned);
     var profile = {
       id: profileId,
       cardId: card.id,
@@ -973,6 +1062,8 @@ const Model = (() => {
         personality: card.definition.personality,
         backstory: card.definition.backstory,
         backstoryFallback: card.definition.backstory ? null : card.definition.description,
+        background: card.definition.background,
+        replyRequirement: card.definition.replyRequirement,
         scenario: card.definition.scenario,
         descriptionRaw: card.definition.description
       },
@@ -986,12 +1077,14 @@ const Model = (() => {
       },
       companionDensity: clone(card.definition.companionDensity),
       promptOverrides: clone(card.promptOverrides),
-      lorebookId: copyId,
+      defaultLorebookBindings: defaultBindings,
+      pinnedMemoryId: pinned.id,
       warnings: clone(card.source.warnings)
     };
     s.profiles.push(profile);
     log(s, profile.warnings.length ? "warn" : "ok",
-      "从「" + card.name + "」v" + card.version + " 创建档案" + (copyId ? "，并复制内嵌世界书" : "") + "。");
+      "从「" + card.name + "」v" + card.version + " 创建档案" +
+      (defaultBindings.length ? "；内嵌世界书以 pinned v" + defaultBindings[0].version + " 引用（不复制）" : "") + "。");
     return profile;
   }
 
@@ -1026,35 +1119,31 @@ const Model = (() => {
       log(s, "error", "没有用户身份卡：先创建一张身份卡。");
       return null;
     }
+    var binding = ensurePersonaBinding(s, persona, profile);
     var session = {
       id: nextId(s, "session"),
       title: profile.name + " · " + persona.name,
       profileId: profile.id,
       profileVersion: profile.cardVersion,
       personaId: persona.id,
-      personaSnapshot: snapshotPersona(persona),
+      personaBindingId: binding.id,
+      personaSourceVersion: persona.version,
+      personaSyncState: binding.syncState,
+      personaSnapshot: clone(binding.snapshot),
       personaHistory: [],
       personaDetached: false,
-      lorebookBindings: [],
+      lorebookBindings: clone(profile.defaultLorebookBindings || []),
       memory: {
-        scope: "session",
+        scope: "context",
+        pinnedMemoryId: profile.pinnedMemoryId || null,
         shortTerm: [],
         longTerm: []
       },
       status: "active"
     };
-    if (profile.lorebookId) {
-      var book = s.lorebooks.find(function (b) { return b.id === profile.lorebookId; });
-      if (book) {
-        session.lorebookBindings.push({
-          lorebookId: book.id,
-          mode: "snapshot",
-          enabled: true
-        });
-      }
-    }
     s.sessions.push(session);
-    log(s, "ok", "开启会话「" + session.title + "」，绑定档案 v" + profile.cardVersion + "。");
+    log(s, "ok", "开启会话「" + session.title + "」，绑定档案 v" + profile.cardVersion +
+      (session.lorebookBindings.length ? "；世界书 " + session.lorebookBindings.length + " 条 pinned 引用" : "") + "。");
     return session;
   }
 
@@ -1075,7 +1164,58 @@ const Model = (() => {
       "角色卡「" + card.name + "」升到 v" + card.version + "；" + locked + " 份档案仍锁定旧版，不会自动跟随。");
   }
 
-  function bindBook(s, sessionId, bookId) {
+  function editPersona(s) {
+    var persona = findPersona(s);
+    if (!persona) {
+      log(s, "error", "没有身份卡可编辑。");
+      return;
+    }
+    persona.version += 1;
+    persona.description += "（v" + persona.version + "：更主动，会先开口。）";
+    refreshPersonaBindings(s, persona.id);
+    var dirty = s.personaBindings.filter(function (binding) {
+      return binding.personaId === persona.id && binding.syncState === "dirty";
+    }).length;
+    log(s, "warn",
+      "身份卡「" + persona.name + "」升到 v" + persona.version + "；" + dirty + " 个角色绑定变为 dirty，会话副本不会自动跟随。");
+  }
+
+  function syncPersona(s, sessionId) {
+    var session = findSession(s, sessionId);
+    if (!session) {
+      log(s, "error", "没有会话：先开启会话。");
+      return;
+    }
+    var binding = s.personaBindings.find(function (item) { return item.id === session.personaBindingId; });
+    if (!binding) {
+      log(s, "error", "会话没有身份卡绑定。");
+      return;
+    }
+    if (binding.syncState === "clean") {
+      log(s, "warn", "身份卡绑定已经是 clean，不需要同步。");
+      return;
+    }
+    var persona = s.personas.find(function (item) { return item.id === binding.personaId; });
+    if (!persona) {
+      binding.syncState = "detached";
+      session.personaSyncState = "detached";
+      log(s, "error", "原始身份卡已删除，绑定只能保持 detached 快照。");
+      return;
+    }
+    binding.snapshot = snapshotPersona(persona);
+    binding.sourceVersion = persona.version;
+    binding.syncState = "clean";
+    session.personaSnapshot = clone(binding.snapshot);
+    session.personaSourceVersion = persona.version;
+    session.personaSyncState = "clean";
+    var remaining = s.sessions.filter(function (item) {
+      return item.personaBindingId === binding.id && item.id !== session.id && item.personaSyncState !== "clean";
+    }).length;
+    log(s, "ok", "把角色级身份卡绑定同步到 v" + persona.version + "；当前会话副本也更新。" +
+      (remaining ? "其他 " + remaining + " 个会话副本仍为 dirty。" : ""));
+  }
+
+  function bindBook(s, sessionId, bookId, mode) {
     var session = findSession(s, sessionId);
     var book = findBook(s, bookId);
     if (!session) {
@@ -1091,12 +1231,107 @@ const Model = (() => {
       log(s, "warn", "世界书「" + book.name + "」已经绑定在这个会话上。");
       return;
     }
+    var bindingMode = mode || "pinned";
     session.lorebookBindings.push({
       lorebookId: book.id,
-      mode: book.origin === "global" ? "live" : "snapshot",
+      mode: bindingMode,
+      version: bindingMode === "pinned" ? book.currentVersion : null,
       enabled: true
     });
-    log(s, "ok", "把世界书「" + book.name + "」绑定到会话「" + session.title + "」。");
+    log(s, "ok", "把世界书「" + book.name + "」以 " + bindingMode +
+      (bindingMode === "pinned" ? " v" + book.currentVersion : "") + " 绑定到会话「" + session.title + "」。");
+  }
+
+  function editLorebook(s, bookId) {
+    var book = findBook(s, bookId);
+    if (!book) {
+      log(s, "error", "没有世界书可编辑。");
+      return;
+    }
+    book.currentVersion += 1;
+    book.entries = clone(book.entries);
+    var target = book.entries.find(function (entry) { return entry.keys.indexOf("旧信") !== -1; }) || book.entries[0];
+    if (target) {
+      target.content += "（v" + book.currentVersion + " 修订：旧信已捐给城西档案馆。）";
+    }
+    book.versions.push({
+      version: book.currentVersion,
+      name: book.name,
+      defaults: clone(book.defaults),
+      entries: clone(book.entries)
+    });
+    var pinnedOld = 0;
+    s.sessions.forEach(function (session) {
+      session.lorebookBindings.forEach(function (binding) {
+        if (binding.lorebookId === book.id && binding.mode === "pinned" && binding.version < book.currentVersion) {
+          pinnedOld += 1;
+        }
+      });
+    });
+    log(s, "warn",
+      "世界书「" + book.name + "」升到 v" + book.currentVersion + "；" + pinnedOld + " 个 pinned 绑定仍锁旧版，需要显式 Update。");
+    if (s.preview) s.preview = previewContext(s, s.preview.sessionId);
+  }
+
+  function updateBinding(s, sessionId) {
+    var session = findSession(s, sessionId);
+    if (!session) {
+      log(s, "error", "没有会话：先开启会话。");
+      return;
+    }
+    var pending = session.lorebookBindings.filter(function (binding) {
+      if (binding.mode !== "pinned") return false;
+      var book = s.lorebooks.find(function (item) { return item.id === binding.lorebookId; });
+      return book && binding.version < book.currentVersion;
+    });
+    if (!pending.length) {
+      log(s, "warn", "没有待更新的 pinned 世界书绑定。");
+      return;
+    }
+    var binding = pending[0];
+    var book = s.lorebooks.find(function (item) { return item.id === binding.lorebookId; });
+    var from = binding.version;
+    binding.version = book.currentVersion;
+    log(s, "ok", "把「" + book.name + "」的绑定从 v" + from + " 更新到 v" + book.currentVersion + "。");
+    if (s.preview) s.preview = previewContext(s, s.preview.sessionId);
+  }
+
+  function forkBinding(s, sessionId) {
+    var session = findSession(s, sessionId);
+    if (!session) {
+      log(s, "error", "没有会话：先开启会话。");
+      return;
+    }
+    var binding = session.lorebookBindings[0];
+    if (!binding) {
+      log(s, "error", "会话没有世界书绑定可 fork。");
+      return;
+    }
+    var source = s.lorebooks.find(function (item) { return item.id === binding.lorebookId; });
+    if (!source) {
+      log(s, "error", "找不到要 fork 的世界书。");
+      return;
+    }
+    var fork = clone(source);
+    fork.id = nextId(s, "book");
+    fork.name = source.name + "（fork）";
+    fork.origin = "fork";
+    fork.owner = null;
+    fork.sourceLorebookId = source.id;
+    fork.visibility = "private";
+    fork.currentVersion = 1;
+    fork.versions = [{
+      version: 1,
+      name: fork.name,
+      defaults: clone(source.defaults),
+      entries: clone(source.entries)
+    }];
+    s.lorebooks.push(fork);
+    binding.lorebookId = fork.id;
+    binding.mode = "fork";
+    binding.version = 1;
+    log(s, "ok", "把会话的世界书绑定 fork 成独立副本「" + fork.name + "」；原书后续修改不再影响它。");
+    if (s.preview) s.preview = previewContext(s, s.preview.sessionId);
   }
 
   function swapPersona(s, sessionId, personaId) {
@@ -1114,16 +1349,26 @@ const Model = (() => {
       log(s, "warn", "会话已经在使用身份卡「" + persona.name + "」。");
       return;
     }
+    var profile = s.profiles.find(function (item) { return item.id === session.profileId; });
+    if (!profile) {
+      log(s, "error", "会话的角色档案缺失。");
+      return;
+    }
+    var binding = ensurePersonaBinding(s, persona, profile);
     session.personaHistory.push({
       personaId: session.personaId,
+      personaBindingId: session.personaBindingId,
       name: session.personaSnapshot.name,
       turns: session.memory.shortTerm.length
     });
     session.personaId = persona.id;
-    session.personaSnapshot = snapshotPersona(persona);
+    session.personaBindingId = binding.id;
+    session.personaSourceVersion = persona.version;
+    session.personaSyncState = binding.syncState;
+    session.personaSnapshot = clone(binding.snapshot);
     session.personaDetached = false;
-    session.title = (s.profiles.find(function (p) { return p.id === session.profileId; }) || {}).name + " · " + persona.name;
-    log(s, "ok", "会话切换到身份卡「" + persona.name + "」；旧身份保留在历史记录里。");
+    session.title = profile.name + " · " + persona.name;
+    log(s, "ok", "会话切换到身份卡「" + persona.name + "」；角色级绑定已就绪，旧身份保留在历史记录里。");
   }
 
   function deletePersona(s, personaId) {
@@ -1133,16 +1378,93 @@ const Model = (() => {
       return;
     }
     s.personas = s.personas.filter(function (p) { return p.id !== persona.id; });
+    var bindings = 0;
+    s.personaBindings.forEach(function (binding) {
+      if (binding.personaId === persona.id) {
+        binding.personaId = null;
+        binding.syncState = "detached";
+        bindings += 1;
+      }
+    });
     var detached = 0;
     s.sessions.forEach(function (session) {
       if (session.personaId === persona.id) {
         session.personaId = null;
         session.personaDetached = true;
+        session.personaSyncState = "detached";
         detached += 1;
       }
     });
     log(s, detached ? "warn" : "ok",
-      "删除身份卡「" + persona.name + "」" + (detached ? "；" + detached + " 个会话改用快照继续，历史不丢。" : "。"));
+      "删除身份卡「" + persona.name + "」；" + bindings + " 个角色绑定与 " + detached + " 个会话改用 detached 快照继续，历史不丢。");
+  }
+
+  function writePinnedMemory(s, profileId, content) {
+    var profile = findProfile(s, profileId);
+    if (!profile) {
+      log(s, "error", "没有角色档案：先创建档案。");
+      return;
+    }
+    var pin = findPinnedMemory(s, profile.id);
+    if (!pin) {
+      pin = {
+        id: nextId(s, "pin"),
+        userId: "local-user",
+        profileId: profile.id,
+        content: "",
+        charLimit: 2000,
+        updatedAt: null
+      };
+      s.pinnedMemories.push(pin);
+      profile.pinnedMemoryId = pin.id;
+    }
+    var text = content || "沈知微记得阿澈每周三会来书店；她怕冷，习惯坐在靠窗的位置。";
+    if (text.length > pin.charLimit) text = text.slice(0, pin.charLimit);
+    pin.content = text;
+    pin.updatedAt = "2026-11-29";
+    log(s, "ok", "写入角色级置顶记忆（" + text.length + " / " + pin.charLimit + " 字符）；该角色的所有会话共享。");
+    if (s.preview) s.preview = previewContext(s, s.preview.sessionId);
+  }
+
+  function clearPinnedMemory(s, profileId) {
+    var profile = findProfile(s, profileId);
+    if (!profile) {
+      log(s, "error", "没有角色档案。");
+      return;
+    }
+    var pin = findPinnedMemory(s, profile.id);
+    if (!pin || !pin.content) {
+      log(s, "warn", "这个角色还没有置顶记忆。");
+      return;
+    }
+    pin.content = "";
+    pin.updatedAt = "2026-11-29";
+    log(s, "ok", "清空角色级置顶记忆。");
+    if (s.preview) s.preview = previewContext(s, s.preview.sessionId);
+  }
+
+  function writeDiary(s, profileId) {
+    var profile = findProfile(s, profileId);
+    if (!profile) {
+      log(s, "error", "没有角色档案：先创建档案。");
+      return;
+    }
+    var existing = s.diaryEntries.find(function (entry) {
+      return entry.profileId === profile.id && entry.date === "2026-11-29" && entry.author === "character";
+    });
+    if (existing) {
+      existing.content = "今天雨下得久。阿澈来的时候没有带伞，我把门后的旧伞递给了他。";
+    } else {
+      s.diaryEntries.push({
+        id: nextId(s, "diary"),
+        userId: "local-user",
+        profileId: profile.id,
+        date: "2026-11-29",
+        author: "character",
+        content: "今天雨下得久。阿澈来的时候没有带伞，我把门后的旧伞递给了他。"
+      });
+    }
+    log(s, "ok", "写入角色日记（角色 + 日期）；它是角色级存储，是否注入提示词仍待定。");
   }
 
   function sendMessage(s, sessionId, text) {
@@ -1217,14 +1539,28 @@ const Model = (() => {
     session.lorebookBindings.forEach(function (binding) {
       if (!binding.enabled) return;
       var book = s.lorebooks.find(function (b) { return b.id === binding.lorebookId; });
-      if (!book) return;
-      book.entries.forEach(function (entry) {
+      if (!book) {
+        warnings.push("世界书绑定指向一个不存在的实体：" + binding.lorebookId);
+        return;
+      }
+      var versionData = binding.mode === "live"
+        ? { version: book.currentVersion, name: book.name, entries: book.entries }
+        : resolveBookVersion(book, binding.version);
+      if (!versionData) {
+        warnings.push("世界书「" + book.name + "」找不到绑定版本 v" + binding.version + "，已回退到最新版。");
+        versionData = { version: book.currentVersion, name: book.name, entries: book.entries };
+      }
+      if (binding.mode === "pinned" && binding.version < book.currentVersion) {
+        warnings.push("世界书「" + book.name + "」绑定锁在 v" + binding.version + "，最新 v" + book.currentVersion + "；本轮使用 v" + binding.version + "，需要显式 Update。");
+      }
+      versionData.entries.forEach(function (entry) {
         if (!entry.enabled) return;
         if (entry.constant || matchesEntry(entry, lastText)) {
           matched.push(Object.assign({}, entry, {
-            bookName: book.name,
+            bookName: book.name + " · v" + versionData.version,
             bookId: book.id,
-            bindingMode: binding.mode
+            bindingMode: binding.mode,
+            bindingVersion: versionData.version
           }));
         }
       });
@@ -1260,7 +1596,9 @@ const Model = (() => {
       "性格：" + profile.anchors.personality,
       profile.anchors.backstory ? "背景故事：" + profile.anchors.backstory : null,
       !profile.anchors.backstory && profile.anchors.backstoryFallback ? "背景故事（回退到 description）：" + profile.anchors.backstoryFallback : null,
-      "场景：" + profile.anchors.scenario
+      profile.anchors.background ? "世界背景：" + profile.anchors.background : null,
+      "场景：" + profile.anchors.scenario,
+      profile.anchors.replyRequirement ? "回复要求：" + profile.anchors.replyRequirement : null
     ].filter(Boolean).join("\n");
 
     var fingerprint = [
@@ -1278,6 +1616,16 @@ const Model = (() => {
       persona.description ? "描述：" + persona.description : null,
       persona.speakingStyle ? "说话风格：" + persona.speakingStyle : null
     ].filter(Boolean).join("\n");
+
+    var pin = findPinnedMemory(s, profile.id);
+    var pinnedText = pin && pin.content
+      ? pin.content + "\n\n（" + pin.content.length + " / " + pin.charLimit + " 字符 · 角色级，跨会话共享）"
+      : "（未写入；角色级，跨会话共享）";
+    var diary = s.diaryEntries.filter(function (entry) { return entry.profileId === profile.id; });
+    var memoryNotes = [];
+    if (diary.length) {
+      memoryNotes.push("角色日记按「角色 + 日期」存储（当前 " + diary.length + " 条）；是否注入提示词尚未验证，本轮未包含。");
+    }
 
     var history = session.memory.shortTerm.length
       ? session.memory.shortTerm.map(function (message) {
@@ -1309,13 +1657,18 @@ const Model = (() => {
         text: fingerprint
       },
       {
+        label: "角色级置顶记忆",
+        note: "跨会话共享 · 计入上下文",
+        text: pinnedText
+      },
+      {
         label: "世界书 · after_char",
         note: afterChar.length + " 条命中",
         text: afterChar.length ? bookText(afterChar) : "（无）"
       },
       {
         label: "用户身份卡",
-        note: "会话保存的是快照",
+        note: "会话副本 · " + session.personaSyncState,
         text: personaText
       },
       {
@@ -1352,6 +1705,7 @@ const Model = (() => {
       sections: sections,
       matched: matched,
       warnings: warnings,
+      memoryNotes: memoryNotes,
       totalTokens: totalTokens
     };
   }
@@ -1385,8 +1739,32 @@ const Model = (() => {
       case "SYNC_PROFILE":
         log(s, "error", "档案在运行期保持不变：同步被拒绝。要采用新版卡，请用新版卡创建新的角色档案。");
         break;
+      case "EDIT_LOREBOOK":
+        editLorebook(s, action.bookId);
+        break;
+      case "UPDATE_BINDING":
+        updateBinding(s, action.sessionId);
+        break;
+      case "FORK_BINDING":
+        forkBinding(s, action.sessionId);
+        break;
       case "BIND_LOREBOOK":
-        bindBook(s, action.sessionId, action.bookId);
+        bindBook(s, action.sessionId, action.bookId, action.mode);
+        break;
+      case "EDIT_PERSONA":
+        editPersona(s);
+        break;
+      case "SYNC_PERSONA":
+        syncPersona(s, action.sessionId);
+        break;
+      case "WRITE_PINNED_MEMORY":
+        writePinnedMemory(s, action.profileId, action.content);
+        break;
+      case "CLEAR_PINNED_MEMORY":
+        clearPinnedMemory(s, action.profileId);
+        break;
+      case "WRITE_DIARY":
+        writeDiary(s, action.profileId);
         break;
       case "SWAP_PERSONA":
         swapPersona(s, action.sessionId, action.personaId);
@@ -1444,7 +1822,7 @@ const SCENARIOS = [
       },
       {
         label: "从这张卡创建角色档案",
-        watch: "档案是创建时快照：锚点、语言指纹、陪伴密度都被复制；内嵌世界书被复制成档案自己的副本，而不是引用原书。",
+        watch: "档案是创建时快照：锚点、语言指纹、陪伴密度都被复制；内嵌世界书以 pinned v1 引用，不复制。",
         actions: [{ type: "CREATE_PROFILE", cardId: "@latestCard" }]
       },
       {
@@ -1454,7 +1832,7 @@ const SCENARIOS = [
       },
       {
         label: "开启会话",
-        watch: "会话把档案、身份卡、世界书副本绑在一起。观察会话里的 profileVersion 和 personaSnapshot。",
+        watch: "会话把档案、身份卡、世界书 pinned 引用绑在一起。观察 profileVersion、personaBinding 和 binding 的 mode/version。",
         actions: [{ type: "START_SESSION", profileId: "@latestProfile", personaId: "@latestPersona" }]
       },
       {
@@ -1521,7 +1899,7 @@ const SCENARIOS = [
       },
       {
         label: "把 ST 世界书绑到会话上",
-        watch: "来自 ST 的全局世界书以 live reference 绑定；卡内世界书以 snapshot 副本绑定。看会话里的两种 mode。",
+        watch: "来自 ST 的世界书是账号级资产，以 pinned v1 绑定；卡内世界书也是 pinned v1。两者都不复制。",
         actions: [{ type: "BIND_LOREBOOK", sessionId: "@latestSession", bookId: "@latestGlobalBook" }]
       },
       {
@@ -1559,19 +1937,19 @@ const SCENARIOS = [
       },
       {
         label: "用最新版卡再建一份档案",
-        watch: "现在有两份档案：同名的 v1 和 v2。它们各自有独立的世界书副本，互不影响。",
+        watch: "现在有两份档案：同名的 v1 和 v2。它们共享同一本世界书的 pinned 引用，不各自复制。",
         actions: [{ type: "CREATE_PROFILE", cardId: "@latestCard" }]
       }
     ]
   },
   {
     id: "persona-swap",
-    title: "换身份卡与删除身份卡",
-    intro: "会话里保存的是身份卡快照，不是实时引用。看换身份、删身份之后，旧对话和历史归属会怎样。",
+    title: "身份卡的三层绑定",
+    intro: "Tipsy 的身份卡是「账号级定义 + 角色级副本 + 会话级副本」。这个走查看三层如何变脏、同步、切换和 detached。",
     steps: [
       {
         label: "一键准备：卡、档案、身份卡、会话",
-        watch: "为了聚焦身份卡，先用一键准备把前半段跑完。",
+        watch: "为了聚焦身份卡，先用一键准备把前半段跑完。此时阿澈在「沈知微」这个角色下有 clean 的角色级绑定。",
         actions: [{ type: "BOOTSTRAP" }]
       },
       {
@@ -1580,23 +1958,33 @@ const SCENARIOS = [
         actions: [{ type: "SEND_MESSAGE", sessionId: "@latestSession", text: "外面雨停了。" }]
       },
       {
+        label: "编辑账号级身份卡「阿澈」",
+        watch: "账号定义升到 v2；角色级绑定变成 dirty，会话副本不会自动跟随。这是三层结构的关键。",
+        actions: [{ type: "EDIT_PERSONA" }]
+      },
+      {
+        label: "同步会话的身份卡绑定",
+        watch: "角色级绑定从 dirty 变 clean，会话副本也更新到 v2。观察身份卡的「角色绑定」和会话的「身份副本」两处。",
+        actions: [{ type: "SYNC_PERSONA", sessionId: "@latestSession" }]
+      },
+      {
         label: "新建身份卡「小林」",
-        watch: "新身份卡进入身份卡库，但不会自动改变会话。",
+        watch: "新身份卡进入账号级库，但不会自动改变会话，也不会自动给角色创建绑定。",
         actions: [{ type: "CREATE_PERSONA", sample: "xiaolin" }]
       },
       {
         label: "把会话切换到「小林」",
-        watch: "会话的 personaSnapshot 变成小林；「阿澈」进入 personaHistory，带着当时的轮次数。",
+        watch: "会话新建一条角色级绑定；「阿澈」进入 personaHistory，带着当时的轮次数。",
         actions: [{ type: "SWAP_PERSONA", sessionId: "@latestSession", personaId: "@latestPersona" }]
       },
       {
         label: "删除身份卡「小林」",
-        watch: "身份卡从库里消失，但会话不会崩：它保留小林快照，标记 personaDetached，历史继续可读。",
+        watch: "账号级卡从库里消失，但角色级绑定和会话副本都保留小林快照，标记 detached，历史继续可读。",
         actions: [{ type: "DELETE_PERSONA", personaId: "@latestPersona" }]
       },
       {
         label: "预览上下文",
-        watch: "用户身份卡一节仍然显示小林——来自快照，不是来自身份卡库。要判断：历史消息里的用户身份，是否也应该按当时快照渲染？",
+        watch: "用户身份卡一节仍然显示小林——来自会话副本，不是账号级库。要判断：历史消息里的用户身份，是否也应该按当时副本渲染？",
         actions: [{ type: "PREVIEW_CONTEXT", sessionId: "@latestSession" }]
       }
     ]
@@ -1604,21 +1992,21 @@ const SCENARIOS = [
   {
     id: "book-binding",
     title: "世界书绑定与会话",
-    intro: "卡内世界书、档案副本、全局世界书是三个不同的东西。看它们如何进入同一个会话，以及哪些是快照、哪些是实时引用。",
+    intro: "卡内世界书、账号级世界书、fork 副本是三个不同的东西。看它们如何进入同一个会话，以及 pinned / fork 的区别。",
     steps: [
       {
         label: "一键准备：卡、档案、身份卡、会话",
-        watch: "会话自动绑定档案自己的世界书副本（snapshot）。",
+        watch: "会话自动绑定档案默认的 pinned v1 引用，不是副本。",
         actions: [{ type: "BOOTSTRAP" }]
       },
       {
-        label: "导入 ST 原生全局世界书",
-        watch: "这份书不属于任何角色卡，是一个可复用的全局实体。",
+        label: "导入 ST 原生账号级世界书",
+        watch: "这份书不属于任何角色卡，是一个可复用的账号级实体。",
         actions: [{ type: "IMPORT_ST_LOREBOOK" }]
       },
       {
-        label: "把全局世界书绑到会话",
-        watch: "会话现在有两个绑定：档案副本 snapshot + 全局书 live。看绑定表格里的 mode。",
+        label: "把账号级世界书绑到会话",
+        watch: "会话现在有两个 pinned 绑定：卡内书 v1 + 账号书 v1。看绑定表格里的 mode 和 version。",
         actions: [{ type: "BIND_LOREBOOK", sessionId: "@latestSession", bookId: "@latestGlobalBook" }]
       },
       {
@@ -1629,6 +2017,103 @@ const SCENARIOS = [
       {
         label: "预览上下文",
         watch: "注意「渡口」条目开启了整词匹配且含中文，预览会给出漏触发警告。中文默认关整词匹配这条规则，是否该在导入时强制覆盖？",
+        actions: [{ type: "PREVIEW_CONTEXT", sessionId: "@latestSession" }]
+      }
+    ]
+  },
+  {
+    id: "book-version",
+    title: "世界书版本 pin 与 fork",
+    intro: "Tipsy 的世界书是账号级实体，角色按 pinned_version 引用；书更新后不会自动跟随。看 pinned v1、显式 Update、fork 副本三种状态。",
+    steps: [
+      {
+        label: "一键准备",
+        watch: "会话默认绑定卡内世界书的 pinned v1。",
+        actions: [{ type: "BOOTSTRAP" }]
+      },
+      {
+        label: "用户说「你母亲的信还在吗？」并预览",
+        watch: "预览使用 v1：旧信还在书店。",
+        actions: [
+          { type: "SEND_MESSAGE", sessionId: "@latestSession", text: "你母亲的信还在吗？" },
+          { type: "PREVIEW_CONTEXT", sessionId: "@latestSession" }
+        ]
+      },
+      {
+        label: "编辑世界书（升到 v2）",
+        watch: "世界书当前版本变 v2；会话绑定仍锁 v1，出现待更新提示。",
+        actions: [{ type: "EDIT_LOREBOOK", bookId: "@latestBook" }]
+      },
+      {
+        label: "再预览",
+        watch: "预览仍使用 v1；顶部警告「绑定锁在 v1，最新 v2」。这就是 pinned 的意义。",
+        actions: [{ type: "PREVIEW_CONTEXT", sessionId: "@latestSession" }]
+      },
+      {
+        label: "显式更新绑定到 v2",
+        watch: "绑定版本变 v2；预览内容出现修订。",
+        actions: [{ type: "UPDATE_BINDING", sessionId: "@latestSession" }]
+      },
+      {
+        label: "预览更新后的上下文",
+        watch: "世界书条目内容已变；角色卡没有变，只有书变了。",
+        actions: [{ type: "PREVIEW_CONTEXT", sessionId: "@latestSession" }]
+      },
+      {
+        label: "把绑定 fork 成独立副本",
+        watch: "会话现在指向 fork 副本，原书后续修改不再影响它。",
+        actions: [{ type: "FORK_BINDING", sessionId: "@latestSession" }]
+      },
+      {
+        label: "修改原书（再升一版）",
+        watch: "原书升到 v3；fork 仍是 v1，会话不受影响。",
+        actions: [{ type: "EDIT_LOREBOOK", bookId: "@firstBook" }]
+      },
+      {
+        label: "预览",
+        watch: "绑定指向 fork v1，原书 v3 的改动没有进入本轮上下文。",
+        actions: [{ type: "PREVIEW_CONTEXT", sessionId: "@latestSession" }]
+      }
+    ]
+  },
+  {
+    id: "pinned-memory",
+    title: "角色记得谁：置顶记忆跨会话",
+    intro: "Tipsy 的 Pinned Memory 是角色级单段文本，按字符计，跨会话共享；上下文才是会话级。看角色记住你手写的设定，但不共享每条时间线的聊天记录。",
+    steps: [
+      {
+        label: "一键准备",
+        watch: "先有一个角色、一份档案、一张身份卡、一条会话。",
+        actions: [{ type: "BOOTSTRAP" }]
+      },
+      {
+        label: "写入角色级置顶记忆",
+        watch: "置顶记忆挂在档案上，不挂在会话上；会话里显示「跨会话共享」。",
+        actions: [{ type: "WRITE_PINNED_MEMORY", profileId: "@latestProfile" }]
+      },
+      {
+        label: "模拟第一条会话里的对话",
+        watch: "先让第一条会话有一条独立上下文。",
+        actions: [{ type: "SEND_MESSAGE", sessionId: "@latestSession", text: "今天书店还开门吗？" }]
+      },
+      {
+        label: "开启第二会话（同一档案 + 同一身份卡）",
+        watch: "同一角色现在有两条会话；它们共享置顶记忆，但上下文各自独立。",
+        actions: [{ type: "START_SESSION", profileId: "@latestProfile", personaId: "@latestPersona" }]
+      },
+      {
+        label: "在第二会话里预览",
+        watch: "置顶记忆出现；第一会话的消息不出现。这就是「角色记得你手写的设定，但不共享时间线」。",
+        actions: [{ type: "PREVIEW_CONTEXT", sessionId: "@latestSession" }]
+      },
+      {
+        label: "写入角色日记",
+        watch: "日记按「角色 + 日期」存，跨会话存在；预览会提示它未注入。",
+        actions: [{ type: "WRITE_DIARY", profileId: "@latestProfile" }]
+      },
+      {
+        label: "再预览",
+        watch: "记忆层提示出现：日记存在，但是否注入提示词仍未验证，所以本轮没有包含。",
         actions: [{ type: "PREVIEW_CONTEXT", sessionId: "@latestSession" }]
       }
     ]
@@ -1657,7 +2142,7 @@ const FREE_GROUPS = [
   {
     title: "角色档案",
     actions: [
-      { key: "create-profile", label: "从最新卡创建档案", note: "复制锚点与内嵌世界书", action: { type: "CREATE_PROFILE", cardId: "@latestCard" } },
+      { key: "create-profile", label: "从最新卡创建档案", note: "复制锚点；世界书 pinned 引用", action: { type: "CREATE_PROFILE", cardId: "@latestCard" } },
       { key: "edit-card", label: "编辑最新角色卡", note: "版本 +1，档案不跟随", action: { type: "EDIT_CARD" } },
       { key: "sync-profile", label: "尝试同步档案", note: "应被拒绝", action: { type: "SYNC_PROFILE" } }
     ]
@@ -1667,15 +2152,34 @@ const FREE_GROUPS = [
     actions: [
       { key: "persona-ache", label: "新建身份卡「阿澈」", note: "28 岁规划师", action: { type: "CREATE_PERSONA", sample: "ache" } },
       { key: "persona-xiaolin", label: "新建身份卡「小林」", note: "19 岁大学生", action: { type: "CREATE_PERSONA", sample: "xiaolin" } },
-      { key: "delete-persona", label: "删除最新身份卡", note: "会话改用快照", action: { type: "DELETE_PERSONA", personaId: "@latestPersona" } }
+      { key: "edit-persona", label: "编辑最新身份卡", note: "角色绑定变 dirty", action: { type: "EDIT_PERSONA" } },
+      { key: "sync-persona", label: "同步会话身份卡", note: "dirty → clean", action: { type: "SYNC_PERSONA", sessionId: "@latestSession" } },
+      { key: "delete-persona", label: "删除最新身份卡", note: "绑定与会话转 detached", action: { type: "DELETE_PERSONA", personaId: "@latestPersona" } }
     ]
   },
   {
     title: "会话",
     actions: [
       { key: "start-session", label: "开启会话", note: "最新档案 + 最新身份卡", action: { type: "START_SESSION", profileId: "@latestProfile", personaId: "@latestPersona" } },
+      { key: "start-second-session", label: "开启第二会话", note: "同档案同身份；共享置顶记忆", action: { type: "START_SESSION", profileId: "@latestProfile", personaId: "@latestPersona" } },
       { key: "swap-persona", label: "切换会话身份卡", note: "切换到最新身份卡", action: { type: "SWAP_PERSONA", sessionId: "@latestSession", personaId: "@latestPersona" } },
-      { key: "bind-book", label: "绑定最新全局世界书", note: "live reference", action: { type: "BIND_LOREBOOK", sessionId: "@latestSession", bookId: "@latestGlobalBook" } }
+      { key: "bind-book", label: "绑定最新账号级世界书", note: "pinned v1 引用", action: { type: "BIND_LOREBOOK", sessionId: "@latestSession", bookId: "@latestGlobalBook" } }
+    ]
+  },
+  {
+    title: "世界书版本",
+    actions: [
+      { key: "edit-lorebook", label: "编辑最新世界书", note: "版本 +1；pinned 绑定不跟随", action: { type: "EDIT_LOREBOOK", bookId: "@latestBook" } },
+      { key: "update-binding", label: "更新会话绑定到最新版", note: "显式 Update", action: { type: "UPDATE_BINDING", sessionId: "@latestSession" } },
+      { key: "fork-binding", label: "Fork 会话的世界书", note: "复制成独立副本", action: { type: "FORK_BINDING", sessionId: "@latestSession" } }
+    ]
+  },
+  {
+    title: "记忆分层",
+    actions: [
+      { key: "write-pin", label: "写入置顶记忆", note: "角色级 · 跨会话共享", action: { type: "WRITE_PINNED_MEMORY", profileId: "@latestProfile" } },
+      { key: "clear-pin", label: "清空置顶记忆", note: "只清这个角色", action: { type: "CLEAR_PINNED_MEMORY", profileId: "@latestProfile" } },
+      { key: "write-diary", label: "写入角色日记", note: "角色 + 日期 · 是否注入未定", action: { type: "WRITE_DIARY", profileId: "@latestProfile" } }
     ]
   },
   {
@@ -1694,16 +2198,19 @@ const FREE_GROUPS = [
 const SCHEMA_ENTITIES = [
   {
     name: "CharacterCard（角色卡）",
-    note: "版本化的模板。可以编辑，但编辑不会改变已创建的档案。字段名尽量贴近 V2，额外字段放在 extensions.blur。",
+    note: "版本化的模板。可以编辑，但编辑不会改变已创建的档案。字段名尽量贴近 V2，额外字段放在 extensions.blur。Tipsy 的 background / reply_requirement / 表现层在这里是一等字段。",
     fields: [
       ["id", "string", "是", "稳定标识；同一张卡导入两次得到两个独立实体", "—"],
       ["version", "number", "是", "卡版本；编辑后递增，档案不会自动跟随", "—"],
       ["name", "string", "是", "角色名", "data.name"],
-      ["definition.description", "string", "是", "V2 原文；提示词主来源，档案的回退来源", "data.description"],
+      ["definition.description", "string", "是", "V2 原文；公开描述与提示词主来源", "data.description"],
       ["definition.identity", "string", "否", "一句话身份；V2 无此字段", "extensions.blur.identity"],
-      ["definition.backstory", "string", "否", "背景故事；V2 无此字段", "extensions.blur.backstory"],
+      ["definition.backstory", "string", "否", "角色个人背景故事；V2 无此字段", "extensions.blur.backstory"],
+      ["definition.background", "string", "否", "世界/长篇背景设定；对应 Tipsy 的 background", "extensions.blur.background"],
       ["definition.personality", "string", "是", "性格摘要", "data.personality"],
       ["definition.scenario", "string", "是", "场景/情境", "data.scenario"],
+      ["definition.replyRequirement", "string", "否", "回复行为要求（长度、顺序、禁止项）", "extensions.blur.replyRequirement"],
+      ["definition.presentation", "{ richDescription?, richOpening?, outputFormat? }", "否", "表现层；只影响渲染，不替代提示词文本", "extensions.blur.presentation"],
       ["definition.catchphrases", "string[]", "否", "口头禅", "extensions.blur.catchphrases"],
       ["definition.tabooWords", "string[]", "否", "禁忌词；防 AI 味与角色一致性的硬约束", "extensions.blur.tabooWords"],
       ["definition.speakingStyle.tone", "string", "否", "语气的一句话描述", "extensions.blur.speakingStyle.tone"],
@@ -1727,7 +2234,7 @@ const SCHEMA_ENTITIES = [
   },
   {
     name: "CharacterProfile（角色档案）",
-    note: "运行期的人格锚点。创建时从角色卡快照，运行期字段不变。没有 updatedAt：要变，只能新建档案。",
+    note: "运行期的人格锚点。创建时从角色卡快照，运行期字段不变。没有 updatedAt：要变，只能新建档案。世界书默认是 pinned 引用，不是副本。",
     fields: [
       ["id", "string", "是", "稳定标识", "—"],
       ["cardId", "string", "是", "来源角色卡", "—"],
@@ -1736,8 +2243,10 @@ const SCHEMA_ENTITIES = [
       ["anchors.identity", "string", "否", "身份锚点", "card.definition.identity"],
       ["anchors.identityFallback", "string | null", "否", "身份为空时回退到 description", "card.definition.description"],
       ["anchors.personality", "string", "是", "性格锚点", "card.definition.personality"],
-      ["anchors.backstory", "string", "否", "背景故事锚点", "card.definition.backstory"],
+      ["anchors.backstory", "string", "否", "个人背景故事锚点", "card.definition.backstory"],
       ["anchors.backstoryFallback", "string | null", "否", "背景为空时回退到 description", "card.definition.description"],
+      ["anchors.background", "string", "否", "世界/长篇背景锚点", "card.definition.background"],
+      ["anchors.replyRequirement", "string", "否", "回复行为要求锚点", "card.definition.replyRequirement"],
       ["anchors.scenario", "string", "是", "场景锚点", "card.definition.scenario"],
       ["anchors.descriptionRaw", "string", "是", "保留原文，便于回退与调试", "card.definition.description"],
       ["languageFingerprint.samples", "string[]", "是（可空）", "语言样本，来自 mes_example", "card.definition.speakingStyle.samples"],
@@ -1747,26 +2256,30 @@ const SCHEMA_ENTITIES = [
       ["languageFingerprint.tone / rhythm", "string / string", "否", "语气与节奏", "card.definition.speakingStyle"],
       ["companionDensity", "CompanionDensity", "是", "陪伴密度快照", "card.definition.companionDensity"],
       ["promptOverrides", "PromptOverrides", "是", "卡级提示词覆盖快照", "card.promptOverrides"],
-      ["lorebookId", "string | null", "否", "内嵌世界书的档案副本", "card.lorebookId"],
+      ["defaultLorebookBindings", "LorebookBinding[]", "否", "默认世界书引用；pinned + version，不是副本", "card.lorebookId"],
+      ["pinnedMemoryId", "string | null", "否", "角色级置顶记忆实体", "—"],
       ["warnings", "Warning[]", "是", "导入时的质量警告副本", "card.source.warnings"]
     ]
   },
   {
     name: "Lorebook（世界书）",
-    note: "独立实体。三种来源：卡内嵌、档案副本、全局导入。前两种是快照，全局导入是 live reference。",
+    note: "独立实体。来源：卡内嵌、账号级、fork 副本。角色按 pinned_version 引用；更新不自动影响角色，需要显式 Update。",
     fields: [
       ["id", "string", "是", "稳定标识", "—"],
       ["name", "string", "是", "世界书名", "character_book.name / ST 文件名"],
-      ["origin", "\"card\" | \"profile-copy\" | \"global\"", "是", "来源；决定绑定模式", "—"],
-      ["owner", "{ cardId } | { profileId } | null", "否", "归属实体", "—"],
-      ["sourceLorebookId", "string | null", "否", "档案副本指向原书", "—"],
+      ["origin", "\"card\" | \"account\" | \"fork\"", "是", "来源；账号级可被多角色引用", "—"],
+      ["owner", "{ cardId } | null", "否", "归属实体；账号级为 null", "—"],
+      ["sourceLorebookId", "string | null", "否", "fork 副本指向原书", "—"],
+      ["visibility", "\"private\" | \"public\" | \"protected\"", "是", "可见性；账号级资产可公开/保护", "—"],
+      ["currentVersion", "number", "是", "当前最新版本", "—"],
+      ["versions", "{ version, name, defaults, entries }[]", "是", "版本历史；pinned 绑定按版本取快照", "—"],
       ["source.format", "\"spec-array\" | \"st-native\"", "是", "原始序列化形态", "—"],
       ["source.raw", "object", "是", "原始 JSON，保留导出能力", "—"],
       ["defaults.scanDepth", "number", "是", "默认扫描最近 N 条消息", "scan_depth"],
       ["defaults.tokenBudget", "number", "是", "世界书注入预算", "token_budget"],
       ["defaults.recursiveScanning", "boolean", "是", "条目内容能否触发其他条目", "recursive_scanning"],
       ["defaults.matchWholeWords", "boolean", "是", "中文默认 false", "—"],
-      ["entries", "LorebookEntry[]", "是", "归一后的条目数组", "entries[] / entries{}"]
+      ["entries", "LorebookEntry[]", "是", "当前版本的条目数组", "entries[] / entries{}"]
     ]
   },
   {
@@ -1791,42 +2304,92 @@ const SCHEMA_ENTITIES = [
     ]
   },
   {
+    name: "LorebookBinding（世界书绑定）",
+    note: "会话/档案对世界书的引用。Tipsy 的证据指向默认 pinned：锁版本，更新需显式操作；fork 才是复制。",
+    fields: [
+      ["lorebookId", "string", "是", "引用的世界书", "—"],
+      ["mode", "\"pinned\" | \"live\" | \"fork\"", "是", "pinned 锁版本；live 跟最新；fork 指向独立副本", "—"],
+      ["version", "number | null", "否", "pinned/fork 时为绑定版本；live 为 null", "—"],
+      ["enabled", "boolean", "是", "是否启用", "—"]
+    ]
+  },
+  {
     name: "UserPersona（用户身份卡）",
-    note: "用户在对话中扮演的身份。可被多个会话复用；会话保存的是快照，不是实时引用。",
+    note: "账号级定义。Tipsy 的 Role Card 是这一层；它会被复制到角色级和会话级，不是每次实时读取。",
     fields: [
       ["id", "string", "是", "稳定标识", "—"],
       ["name", "string", "是", "显示名，用于 {{user}} 替换", "—"],
       ["identity", "string", "否", "一句话身份", "—"],
       ["description", "string", "否", "身份描述", "—"],
       ["speakingStyle", "string", "否", "用户的说话风格提示", "—"],
-      ["version", "number", "是", "身份卡版本", "—"]
+      ["version", "number", "是", "身份卡版本；编辑后递增", "—"]
+    ]
+  },
+  {
+    name: "PersonaBinding（角色级身份绑定）",
+    note: "「这个角色记住的你是哪个版本」。Tipsy 的 character_memory/user_profile 对应这一层；账号卡改了不会自动改它。",
+    fields: [
+      ["id", "string", "是", "稳定标识", "—"],
+      ["personaId", "string | null", "是", "来源账号级身份卡；删除后为 null", "—"],
+      ["profileId", "string", "是", "记住这个身份的角色档案", "—"],
+      ["snapshot", "PersonaSnapshot", "是", "角色级副本", "—"],
+      ["sourceVersion", "number", "是", "复制时的身份卡版本", "—"],
+      ["syncState", "\"clean\" | \"dirty\" | \"detached\"", "是", "与账号卡是否一致；删除后 detached", "—"]
+    ]
+  },
+  {
+    name: "PinnedMemory（角色级置顶记忆）",
+    note: "Tipsy 的 Pinned Memory：每个角色一段、用户手写、按字符计、跨会话共享。blur 把它做成免费层，但 owner 仍是角色。",
+    fields: [
+      ["id", "string", "是", "稳定标识", "—"],
+      ["userId", "string", "是", "用户", "—"],
+      ["profileId", "string", "是", "角色；同一角色的所有会话共享", "—"],
+      ["content", "string", "是", "用户手写的单段文本", "—"],
+      ["charLimit", "number", "是", "字符上限；Tipsy 为 2k/3k，按字符不是 token", "—"],
+      ["updatedAt", "string | null", "否", "最近更新时间", "—"]
+    ]
+  },
+  {
+    name: "DiaryEntry（角色日记）",
+    note: "Tipsy 的日记按「角色 + 日期」存，不是按会话。它是否重新注入提示词仍未验证，所以原型只存储、不默认注入。",
+    fields: [
+      ["id", "string", "是", "稳定标识", "—"],
+      ["userId", "string", "是", "用户", "—"],
+      ["profileId", "string", "是", "角色", "—"],
+      ["date", "string", "是", "YYYY-MM-DD", "—"],
+      ["author", "\"user\" | \"character\"", "是", "用户日记或角色日记", "—"],
+      ["content", "string", "是", "日记正文", "—"]
     ]
   },
   {
     name: "Session（会话）",
-    note: "一次对话线程。把档案、身份卡快照、世界书绑定和记忆绑在一起；一个档案可以开多条会话。",
+    note: "一次对话线程。把档案、会话级身份副本、世界书绑定和会话上下文绑在一起；一个档案可以开多条会话。",
     fields: [
       ["id", "string", "是", "稳定标识", "—"],
       ["title", "string", "是", "展示用标题", "—"],
       ["profileId", "string", "是", "使用的角色档案", "—"],
       ["profileVersion", "number", "是", "开启会话时的档案版本", "—"],
       ["personaId", "string | null", "是", "当前身份卡；删除后为 null", "—"],
-      ["personaSnapshot", "PersonaSnapshot", "是", "当前身份卡快照", "—"],
-      ["personaHistory", "{ personaId, name, turns }[]", "否", "换身份前的历史", "—"],
-      ["personaDetached", "boolean", "是", "身份卡已删除，使用快照继续", "—"],
-      ["lorebookBindings", "{ lorebookId, mode, enabled }[]", "是", "世界书绑定；mode 区分 snapshot / live", "—"],
-      ["memory.scope", "\"session\" | \"profile\"", "是", "长期记忆归属；原型默认 session", "—"],
+      ["personaBindingId", "string", "是", "角色级身份绑定", "—"],
+      ["personaSourceVersion", "number", "是", "会话副本来自哪个身份卡版本", "—"],
+      ["personaSyncState", "\"clean\" | \"dirty\" | \"detached\"", "是", "会话副本与角色级绑定是否一致", "—"],
+      ["personaSnapshot", "PersonaSnapshot", "是", "当前身份卡会话副本", "—"],
+      ["personaHistory", "{ personaId, personaBindingId, name, turns }[]", "否", "换身份前的历史", "—"],
+      ["personaDetached", "boolean", "是", "身份卡已删除，使用副本继续", "—"],
+      ["lorebookBindings", "LorebookBinding[]", "是", "世界书绑定；pinned / live / fork", "—"],
+      ["memory.scope", "\"context\" | \"pinned\" | \"diary\"", "是", "记忆层；会话只拥有 context", "—"],
+      ["memory.pinnedMemoryId", "string | null", "否", "角色级置顶记忆；跨会话共享", "—"],
       ["memory.shortTerm", "Message[]", "是", "近期对话上下文", "—"],
       ["memory.longTerm", "MemoryEntry[]", "是", "关键事件与关系变化；本原型未展开", "—"],
       ["status", "\"active\" | \"archived\"", "是", "会话状态", "—"]
     ]
   }
-];
+]
 
 const MAPPING_SECTIONS = [
   {
     title: "A. Character Card V2 → 规范字段",
-    note: "原则：V2 已有字段原样保留；V2 没有的原生字段从 extensions.blur 读；读不懂的键进入 extensions 原样保留，不销毁。",
+    note: "原则：V2 已有字段原样保留；V2 没有的原生字段从 extensions.blur 读；读不懂的键进入 extensions 原样保留，不销毁。世界书默认 pinned 引用，不复制。",
     headers: ["V2 字段", "规范落点", "规则 / 注意"],
     rows: [
       ["data.name", "name", "必填；空则占位为「(未命名角色)」"],
@@ -1836,14 +2399,17 @@ const MAPPING_SECTIONS = [
       ["data.first_mes", "definition.greetings.first", "必填；空串会导致无法开场，给质量警告"],
       ["data.alternate_greetings", "definition.greetings.alternates", "前端以 swipe 提供"],
       ["data.mes_example", "definition.speakingStyle.samples", "按 <START> 切段；同时是语言指纹样本"],
-      ["data.character_book", "Lorebook（origin=card）", "内嵌书；档案创建时复制一份 origin=profile-copy"],
+      ["data.character_book", "Lorebook（origin=card）", "内嵌书进入世界书实体；档案创建时默认 pinned v1 引用，不复制。fork 才是显式复制"],
       ["data.system_prompt", "promptOverrides.system", "支持 {{original}}；空串表示用应用默认"],
       ["data.post_history_instructions", "promptOverrides.postHistory", "与防 AI 味过滤协同的注入点"],
       ["data.extensions.depth_prompt", "promptOverrides.depth", "{ prompt, depth, role }；不是 V2 正式字段"],
-      ["data.extensions.world", "（暂存）外部世界书引用名", "导入时不自动绑定；需要用户显式选择全局书"],
+      ["data.extensions.world", "（暂存）外部世界书引用名", "导入时不自动绑定；需要用户显式选择账号级书"],
       ["data.extensions.talkativeness", "companionDensity", "仅在无 extensions.blur.companionDensity 时近似映射；语义不同，记 conversionNote"],
       ["data.extensions.blur.identity", "definition.identity", "V2 无对应；没有就留空并警告"],
-      ["data.extensions.blur.backstory", "definition.backstory", "同上"],
+      ["data.extensions.blur.backstory", "definition.backstory", "角色个人背景故事"],
+      ["data.extensions.blur.background", "definition.background", "世界/长篇背景；对应 Tipsy 的 background"],
+      ["data.extensions.blur.replyRequirement", "definition.replyRequirement", "回复行为要求；对应 Tipsy 的 reply_requirement"],
+      ["data.extensions.blur.presentation", "definition.presentation", "richDescription / richOpening / outputFormat；只影响渲染"],
       ["data.extensions.blur.catchphrases", "definition.catchphrases", "口头禅"],
       ["data.extensions.blur.tabooWords", "definition.tabooWords", "禁忌词"],
       ["data.extensions.blur.speakingStyle", "definition.speakingStyle", "tone / rhythm / rules；samples 仍来自 mes_example"],
@@ -1855,9 +2421,9 @@ const MAPPING_SECTIONS = [
     ]
   },
   {
-    title: "B. 世界书两种序列化形态 → 唯一内部形态",
-    note: "内部统一为 spec 数组形态。ST 原生对象形态在导入时转换；转换日志必须可见，方便排查。",
-    headers: ["ST 原生 / spec 字段", "规范落点", "转换规则"],
+    title: "B. 世界书：序列化形态 + 版本引用",
+    note: "内部统一为 spec 数组形态，并按版本快照保存。ST 原生对象形态在导入时转换；角色/档案默认按 pinned_version 引用，不复制。",
+    headers: ["ST 原生 / spec 字段", "规范落点", "转换 / 版本规则"],
     rows: [
       ["entries: { uid: entry }", "entries: []", "对象转数组；保留 uid 到 extensions 以便回写"],
       ["key", "keys", "单数改复数；值都是数组"],
@@ -1870,7 +2436,10 @@ const MAPPING_SECTIONS = [
       ["extensions.scan_depth / depth / role", "scanDepth / depth / role", "提升为规范字段，同时保留 extensions 原值"],
       ["extensions.probability / group / sticky / cooldown 等", "extensions", "MVP 不解释，原样保留，导出回写"],
       ["character_book.entries[]（spec）", "entries[]", "本来就是目标形态；直接归一字段名即可"],
-      ["lorebook_v3 包装", "Lorebook", "读取 { spec: \"lorebook_v3\", data }；不做 V3 行为"]
+      ["lorebook_v3 包装", "Lorebook", "读取 { spec: \"lorebook_v3\", data }；不做 V3 行为"],
+      ["无版本字段", "currentVersion / versions[]", "每次编辑追加版本快照；旧 pinned 绑定仍能取到旧内容"],
+      ["pinned_version / has_update", "LorebookBinding.mode=pinned + version", "角色/档案锁版本；书更新后需要显式 Update"],
+      ["fork / 复制", "LorebookBinding.mode=fork", "生成独立 Lorebook 副本；原书后续修改不再影响它"]
     ]
   },
   {
@@ -1884,41 +2453,53 @@ const MAPPING_SECTIONS = [
       ["DEFAULT_DENSITY", "无 blur.companionDensity 且无 talkativeness", "使用默认值；警告", "默认值需要产品定义，不能由实现者随手拍"],
       ["NO_EMBEDDED_LOREBOOK", "无 character_book", "警告", "不是错误；很多卡没有书"],
       ["ST_NATIVE_CONVERSION", "entries 为对象", "转换日志", "必须展示；disable 取反最容易出错"],
-      ["WHOLE_WORD_ZH", "条目 matchWholeWords=true 且含中文", "预览时警告", "导入时默认覆盖为 false；给用户显式开关"]
+      ["WHOLE_WORD_ZH", "条目 matchWholeWords=true 且含中文", "预览时警告", "导入时默认覆盖为 false；给用户显式开关"],
+      ["BROKEN_LOREBOOK_BINDING", "绑定版本不存在", "预览回退最新版并警告", "导入/升级时校验版本；不要把回退当正常路径"]
+    ]
+  },
+  {
+    title: "D. Tipsy 对照：记忆 / 身份 / 会话的 owner",
+    note: "这四行是本次研究最硬的结论。它们不是要照抄 Tipsy，而是决定 blur 的实体 owner 和版本语义。",
+    headers: ["Tipsy 的实体", "证据强度", "blur 落点", "关键差异 / 待定"],
+    rows: [
+      ["Pinned Memory：角色级单段文本，按字符计，跨会话共享", "强（客户端接口 + FAQ）", "PinnedMemory { userId, profileId, content, charLimit }", "Tipsy 是订阅权益；blur 建议免费，但上限与注入策略待定"],
+      ["Role Card：账号级定义 + 角色级副本 + 会话级副本", "强（客户端接口 + UI 文案）", "UserPersona + PersonaBinding + Session.personaSnapshot", "Tipsy 换卡会更新历史个人信息；blur 是否追溯改写历史待定"],
+      ["World Book：账号级独立实体 + 角色 pinned_version", "强（客户端接口 + 版本提示）", "Lorebook + LorebookBinding { mode: pinned/live/fork, version }", "默认 pinned；fork 是显式复制，不做 profile-copy 默认"],
+      ["会话：1 active + 多条 saved；上下文按会话；日记按角色+日期", "强（客户端接口 + 官方 PDF）", "Session.memory.scope=context + DiaryEntry", "关系等级是否 per-session 未定；本原型不建关系模型"]
     ]
   }
-];
+]
 
 const DECISIONS = [
   {
     title: "卡是模板，档案是快照",
-    recommendation: "保留这个分裂：角色卡可以版本化、可编辑；角色档案在创建时快照，运行期不可变。改卡不自动改已有人设；要用新版，就新建档案。",
+    recommendation: "保留这个分裂：角色卡可以版本化、可编辑；角色档案在创建时快照，运行期不可变。改卡不自动改已有人设；要用新版，就新建档案。Tipsy 没有档案也没有角色版本，这是 blur 的差异点，不是对齐项。",
     tradeoff: "用户编辑卡后不会立刻看到角色变化，需要「用新版新建角色」的 UX；同名多档案会让角色库变乱。",
     watch: "是否允许「同角色升版并迁移会话」？如果允许，档案就不再严格不可变，记忆与人格锚点的边界要重画。"
   },
   {
     title: "description 不自动拆成身份/背景故事",
-    recommendation: "V2 的 description 原文保留，作为提示词主来源和档案回退；身份/背景故事是可选原生字段，从 extensions.blur 读，读不到就留空并警告。",
+    recommendation: "V2 的 description 原文保留，作为提示词主来源和档案回退；身份/个人背景/世界背景/回复要求是可选原生字段，从 extensions.blur 读，读不到就留空并警告。Tipsy 把 description、background、scenario、reply_requirement 分开，支持补成一等字段。",
     tradeoff: "标准 V2 卡导入后身份/背景为空，UI 上看起来不完整；但不会因为自动切分错误而污染人设。",
     watch: "要不要在导入流程里加一步「人工分段」？还是让所有 V2 卡都只靠 description 跑？"
   },
   {
-    title: "内嵌世界书创建档案时复制",
-    recommendation: "卡内嵌书在创建档案时复制成 origin=profile-copy 的独立实体；档案不可变，书也随档案冻结。全局世界书保持 live reference。",
-    tradeoff: "改原书不会影响已有角色；需要「更新世界书」的显式入口。多份档案会重复存储同一本书。",
-    watch: "复制 vs 引用，哪个更符合「长线关系」的预期？如果用户改了世界书，旧角色应该跟着变吗？"
+    title: "世界书默认 pinned 引用，fork 才是复制",
+    recommendation: "角色/档案默认以 pinned + version 引用世界书；书更新后不自动跟随，需要显式 Update。fork 生成独立副本，原书后续修改不再影响它。这直接对齐 Tipsy 的账号级书 + pinned_version 证据，也修正了原型的 profile-copy 默认。",
+    tradeoff: "改原书不会影响已有角色；需要「更新世界书」的显式入口。多份档案共享同一本书，存储更省但需要版本 UI。",
+    watch: "用户改了世界书，旧角色应该跟着变吗？如果要做 live，哪些书允许 live？"
   },
   {
-    title: "一个档案可以开多条互不共享记忆的会话",
-    recommendation: "会话默认 memory.scope=session，长期记忆跟着会话走；档案只存人格锚点。以后可加 profile scope 做共享记忆，但不作为 MVP 默认。",
-    tradeoff: "同一角色开两条会话就是两条关系线，不共享记忆；用户可能期待「同一个角色记得我」。",
-    watch: "这是产品语义，不是纯技术选择。要先定「角色记得谁」：记得这个用户，还是记得这条时间线？"
+    title: "一个档案多条会话：上下文分开，角色级记忆共享",
+    recommendation: "Session 只拥有 context（消息与模型上下文）；PinnedMemory 按角色共享，DiaryEntry 按角色 + 日期共享。换会话时角色记得你手写的置顶设定，但不自动带旧聊天记录。",
+    tradeoff: "同一角色的两条会话是两条关系线，不共享上下文；用户可能期待「同一个角色记得我们聊过什么」。",
+    watch: "「角色记得谁」到底是记得用户手写的设定，还是记得每条时间线？日记/摘要是否注入提示词，Tipsy 也没有公开证据。"
   },
   {
-    title: "身份卡是会话快照，不是实时引用",
-    recommendation: "会话保存 personaSnapshot；换身份只影响之后回合，旧身份进入 personaHistory；删除身份卡后会话用快照继续。",
-    tradeoff: "改身份卡不会改旧会话，需要显式「换身份」；历史消息里的用户身份需要按当时快照记录，否则回看会串。",
-    watch: "历史消息渲染时，{{user}} 应该用当时的身份，还是当前身份？原型目前预览只用当前身份。"
+    title: "身份卡三层：账号定义 + 角色绑定 + 会话副本",
+    recommendation: "UserPersona 是账号级定义；PersonaBinding 是「这个角色记住的你是哪个版本」；Session 保存当前副本。账号卡编辑后绑定变 dirty，需要显式同步；删除账号卡后绑定与会话转 detached，继续用副本。",
+    tradeoff: "用户要理解「中心卡 / 角色副本 / 会话副本」三个状态；换卡或同步会影响故事连贯性。Tipsy 换卡会更新历史个人信息，blur 是否追溯改写历史仍未定。",
+    watch: "历史消息里的 {{user}} 应该用当时副本，还是当前副本？同步是只改角色绑定，还是也改所有会话副本？"
   },
   {
     title: "陪伴密度是原生字段，不直接吃 talkativeness",
@@ -1928,7 +2509,7 @@ const DECISIONS = [
   },
   {
     title: "原生字段走 extensions.blur",
-    recommendation: "身份、背景、口头禅、禁忌词、说话风格、陪伴密度在原生模型里是一等字段；导出 V2 时写进 extensions.blur，未知键不销毁，导入时反向读取。",
+    recommendation: "身份、个人背景、世界背景、口头禅、禁忌词、说话风格、回复要求、表现层、陪伴密度在原生模型里是一等字段；导出 V2 时写进 extensions.blur，未知键不销毁，导入时反向读取。",
     tradeoff: "第三方工具看不到这些字段，但也不会破坏；导出再导入可以往返。把口头禅塞进 description 兼容性更好，但会污染原文。",
     watch: "可接受「只在 blur 生态内完整」吗？还是宁愿牺牲字段纯度，换取在 SillyTavern 里也能看到口头禅？"
   },
@@ -1949,8 +2530,20 @@ const DECISIONS = [
     recommendation: "导入不阻断；质量警告跟着卡走，创建档案时再提示一次，开会话时不强制阻断（除非没有开场白）。",
     tradeoff: "用户可能带着空壳角色进入对话，体验差；阻断又会伤害导入兼容和「先导进来再说」的预期。",
     watch: "哪些警告必须升级为硬阻断？没有 first_mes、五个字段全空、description 为空，这三个的严重程度不一样。"
+  },
+  {
+    title: "角色字段补齐 Tipsy 的一等字段",
+    recommendation: "在 V2 之外补 background（世界/长篇设定）、replyRequirement（回复行为）、presentation（富文本/HTML 表现层）；它们通过 extensions.blur 往返，不污染 description。",
+    tradeoff: "字段更多，编辑器更复杂；标准 V2 卡导入后这些字段为空，需要作者补。",
+    watch: "background 和 backstory 的边界要不要在 UI 上强行区分？表现层是只影响客户端渲染，还是也进提示词？"
+  },
+  {
+    title: "角色日记是否注入提示词",
+    recommendation: "先按「角色 + 日期」存储，不默认注入；等防 AI 味与记忆评估体系成形后，再决定摘要/日记是否作为长期记忆注入。",
+    tradeoff: "日记存在但角色“不提”，用户可能觉得它没用；直接注入又会占用上下文且可能污染人设。",
+    watch: "日记应该被当成记忆、当成 UI 回顾，还是当成关系奖励？三者对注入策略的要求不同。"
   }
-];
+]
 
 /* ============================================================
    5. 页面壳
@@ -1994,13 +2587,16 @@ function resolveAction(action) {
   var latestProfile = state.profiles[state.profiles.length - 1];
   var latestPersona = state.personas[state.personas.length - 1];
   var latestSession = state.sessions[state.sessions.length - 1];
-  var latestGlobalBook = state.lorebooks.slice().reverse().find(function (book) { return book.origin === "global"; });
+  var latestGlobalBook = state.lorebooks.slice().reverse().find(function (book) { return book.origin === "account"; });
+  var latestBook = state.lorebooks[state.lorebooks.length - 1];
   var map = {
     "@latestCard": latestCard && latestCard.id,
     "@latestProfile": latestProfile && latestProfile.id,
     "@latestPersona": latestPersona && latestPersona.id,
     "@latestSession": latestSession && latestSession.id,
     "@latestGlobalBook": latestGlobalBook && latestGlobalBook.id,
+    "@latestBook": latestBook && latestBook.id,
+    "@firstBook": state.lorebooks[0] && state.lorebooks[0].id,
     "@firstProfile": state.profiles[0] && state.profiles[0].id
   };
   ["cardId", "profileId", "personaId", "sessionId", "bookId"].forEach(function (key) {
@@ -2037,6 +2633,9 @@ function renderCounts() {
   if (state.profiles.length) counts.push("档案 " + state.profiles.length);
   if (state.lorebooks.length) counts.push("世界书 " + state.lorebooks.length);
   if (state.personas.length) counts.push("身份卡 " + state.personas.length);
+  if (state.personaBindings.length) counts.push("身份绑定 " + state.personaBindings.length);
+  if (state.pinnedMemories.length) counts.push("置顶记忆 " + state.pinnedMemories.length);
+  if (state.diaryEntries.length) counts.push("日记 " + state.diaryEntries.length);
   if (state.sessions.length) counts.push("会话 " + state.sessions.length);
   document.getElementById("state-counts").textContent = counts.length ? counts.join(" · ") : "空白";
 }
@@ -2106,8 +2705,10 @@ function renderCard(card) {
     : '<span class="badge good">字段完整</span>';
   var style = card.definition.speakingStyle;
   var depth = card.promptOverrides.depth;
+  var presentation = card.definition.presentation || {};
   var details = [
     ["提示词覆盖", "system: " + (card.promptOverrides.system || "（空）") + "\npost_history: " + (card.promptOverrides.postHistory || "（空）") + "\ndepth_prompt: " + (depth ? depth.prompt + "（depth " + depth.depth + " / " + depth.role + "）" : "（无）")],
+    ["表现层", "richDescription: " + (presentation.richDescription || "（空）") + "\nrichOpening: " + (presentation.richOpening || "（空）") + "\noutputFormat: " + (presentation.outputFormat || "（空）")],
     ["元信息", "creator: " + (card.meta.creator || "—") + "\nnotes: " + (card.meta.notes || "—") + "\ntags: " + (card.meta.tags.join(" / ") || "—") + "\ncharacter_version: " + (card.meta.characterVersion || "—")],
     ["来源警告", card.source.warnings.length ? card.source.warnings.map(function (w) { return "[" + w.code + "] " + w.text; }).join("\n") : "（无）"]
   ];
@@ -2120,7 +2721,9 @@ function renderCard(card) {
     field("身份", card.definition.identity ? esc(card.definition.identity) : '<span class="muted">未提供（V2 无此字段）</span>') +
     field("性格", esc(card.definition.personality || "—")) +
     field("背景故事", card.definition.backstory ? esc(card.definition.backstory) : '<span class="muted">未提供</span>', "full") +
+    field("世界背景", card.definition.background ? esc(card.definition.background) : '<span class="muted">未提供</span>', "full") +
     field("场景", esc(card.definition.scenario || "—"), "full") +
+    field("回复要求", card.definition.replyRequirement ? esc(card.definition.replyRequirement) : '<span class="muted">未提供</span>', "full") +
     field("口头禅", chips(card.definition.catchphrases, "未提供")) +
     field("禁忌词", chips(card.definition.tabooWords, "未提供")) +
     field("说话风格", esc(style.tone || "—") + " / " + esc(style.rhythm || "—")) +
@@ -2144,25 +2747,41 @@ function renderProfile(profile) {
   var backstory = profile.anchors.backstory
     ? esc(profile.anchors.backstory)
     : '<span class="muted">空</span>' + (profile.anchors.backstoryFallback ? ' <span class="badge warn">回退到 description</span>' : "");
-  var book = profile.lorebookId ? state.lorebooks.find(function (b) { return b.id === profile.lorebookId; }) : null;
   var fingerprint = profile.languageFingerprint;
+  var refs = (profile.defaultLorebookBindings || []).map(function (binding) {
+    var book = state.lorebooks.find(function (item) { return item.id === binding.lorebookId; });
+    return '<span class="chip">' + esc(book ? book.name : binding.lorebookId) + " · " + esc(binding.mode) + " v" + binding.version + "</span>";
+  }).join(" ") || '<span class="muted">无</span>';
+  var pin = state.pinnedMemories.find(function (item) { return item.profileId === profile.id; });
+  var pinInfo = pin ? (pin.content.length + " / " + pin.charLimit + " 字符" + (pin.updatedAt ? " · " + pin.updatedAt : "")) : "无";
+  var pinText = pin && pin.content ? esc(pin.content) : '<span class="muted">未写入</span>';
+  var diary = state.diaryEntries.filter(function (entry) { return entry.profileId === profile.id; });
+  var diaryText = diary.length
+    ? diary.map(function (entry) { return entry.date + " · " + entry.content; }).join("\n")
+    : "（无）";
 
   return '<article class="entity">' +
     '<div class="entity-head"><div><h4>' + esc(profile.name) + '</h4><div class="sub">角色档案 · id ' + esc(profile.id) + '</div></div>' +
     '<div class="badges"><span class="badge accent">源卡 v' + profile.cardVersion + '</span>' +
     (stale ? '<span class="badge warn">来源卡已更新到 v' + card.version + '</span>' : "") +
-    '<span class="badge">不可变</span></div></div>' +
+    '<span class="badge">不可变</span><span class="badge good">角色级记忆</span></div></div>' +
     '<div class="field-grid">' +
     field("身份", identity) +
     field("性格", esc(profile.anchors.personality || "—")) +
     field("背景故事", backstory, "full") +
+    field("世界背景", profile.anchors.background ? esc(profile.anchors.background) : '<span class="muted">空</span>', "full") +
     field("场景", esc(profile.anchors.scenario || "—"), "full") +
+    field("回复要求", profile.anchors.replyRequirement ? esc(profile.anchors.replyRequirement) : '<span class="muted">空</span>', "full") +
     field("语言样本", fingerprint.samples.length + " 段") +
     field("口头禅", chips(fingerprint.catchphrases, "空")) +
     field("禁忌词", chips(fingerprint.tabooWords, "空")) +
     field("说话规则", fingerprint.rules.length ? fingerprint.rules.map(function (rule) { return "· " + esc(rule); }).join("<br>") : '<span class="muted">空</span>', "full") +
     field("陪伴密度", densityText(profile.companionDensity), "full") +
-    field("世界书副本", book ? esc(book.name) : '<span class="muted">无</span>') +
+    field("默认世界书引用", refs, "full") +
+    field("置顶记忆", pinInfo) +
+    field("日记", diary.length + " 条（角色 + 日期）") +
+    field("置顶记忆内容", pinText, "full") +
+    field("角色日记内容", esc(diaryText), "full") +
     field("导入警告", profile.warnings.length ? profile.warnings.length + " 条（随档案冻结）" : "无") +
     "</div>" +
     detailsBlock("提示词覆盖与锚点原文", "【system】\n" + (profile.promptOverrides.system || "（空）") +
@@ -2172,8 +2791,20 @@ function renderProfile(profile) {
 }
 
 function renderLorebook(book) {
-  var originMap = { card: "卡内嵌", "profile-copy": "档案快照副本", global: "全局导入" };
-  var modeNote = book.origin === "global" ? "绑定到会话时是 live reference" : "绑定到会话时是 snapshot";
+  var originMap = { card: "卡内嵌", account: "账号级", fork: "fork 副本" };
+  var modeNote = book.origin === "account" ? "账号级资产 · 可被多角色 pinned 引用" : "默认 pinned 引用 · fork 才是复制";
+  var pinnedBindings = [];
+  state.sessions.forEach(function (session) {
+    session.lorebookBindings.forEach(function (binding) {
+      if (binding.lorebookId === book.id && binding.mode === "pinned") {
+        pinnedBindings.push({ session: session, binding: binding });
+      }
+    });
+  });
+  var staleBindings = pinnedBindings.filter(function (item) { return item.binding.version < book.currentVersion; }).length;
+  var versionHistory = (book.versions || []).map(function (version) {
+    return "v" + version.version + " · " + version.entries.length + " 条 · " + version.name;
+  }).join("\n");
   var entries = book.entries.map(function (entry) {
     var flags = [];
     if (entry.constant) flags.push('<span class="badge accent">常驻</span>');
@@ -2192,15 +2823,23 @@ function renderLorebook(book) {
 
   return '<article class="entity">' +
     '<div class="entity-head"><div><h4>' + esc(book.name) + '</h4><div class="sub">世界书 · ' + esc(originMap[book.origin] || book.origin) + ' · ' + esc(book.source.format) + '</div></div>' +
-    '<div class="badges"><span class="badge">' + book.entries.length + ' 条</span><span class="badge ' + (book.origin === "global" ? "warn" : "") + '">' + esc(modeNote) + "</span></div></div>" +
+    '<div class="badges"><span class="badge accent">v' + book.currentVersion + '</span>' +
+    '<span class="badge">' + book.entries.length + ' 条</span>' +
+    '<span class="badge">' + esc(book.visibility) + '</span>' +
+    (pinnedBindings.length ? '<span class="badge">' + pinnedBindings.length + ' 个 pinned 引用</span>' : "") +
+    (staleBindings ? '<span class="badge warn">' + staleBindings + ' 个待更新</span>' : "") +
+    '<span class="badge ' + (book.origin === "account" ? "warn" : "") + '">' + esc(modeNote) + "</span></div></div>" +
     '<div class="field-grid">' +
+    field("当前版本", "v" + book.currentVersion + "（历史 " + (book.versions || []).length + " 版）") +
+    field("可见性", esc(book.visibility)) +
     field("扫描深度", String(book.defaults.scanDepth)) +
     field("注入预算", book.defaults.tokenBudget + " tokens") +
     field("递归扫描", book.defaults.recursiveScanning ? "开" : "关") +
     field("整词匹配", "关（" + esc(book.defaults.note) + "）") +
     "</div>" +
     '<div class="entry-list" style="margin-top:10px">' + entries + "</div>" +
-    (book.conversion.length ? detailsBlock("导入转换", book.conversion.map(function (line) { return "· " + line; }).join("\n")) : "") +
+    detailsBlock("版本历史与导入转换", "【版本历史】\n" + versionHistory +
+      (book.conversion.length ? "\n\n【导入转换】\n" + book.conversion.map(function (line) { return "· " + line; }).join("\n") : "")) +
     "</article>";
 }
 
@@ -2208,13 +2847,22 @@ function renderPersona(persona) {
   var bound = state.sessions.filter(function (session) {
     return session.personaId === persona.id || (session.personaHistory || []).some(function (h) { return h.personaId === persona.id; });
   }).length;
+  var bindings = state.personaBindings.filter(function (binding) { return binding.personaId === persona.id; });
+  var dirty = bindings.filter(function (binding) { return binding.syncState === "dirty"; }).length;
   return '<article class="entity">' +
-    '<div class="entity-head"><div><h4>' + esc(persona.name) + '</h4><div class="sub">用户身份卡 · id ' + esc(persona.id) + '</div></div>' +
-    '<div class="badges"><span class="badge accent">v' + persona.version + '</span>' + (bound ? '<span class="badge">' + bound + ' 个会话</span>' : "") + "</div></div>" +
+    '<div class="entity-head"><div><h4>' + esc(persona.name) + '</h4><div class="sub">用户身份卡 · 账号级定义 · id ' + esc(persona.id) + '</div></div>' +
+    '<div class="badges"><span class="badge accent">v' + persona.version + '</span>' +
+    (bound ? '<span class="badge">' + bound + ' 个会话</span>' : "") +
+    (bindings.length ? '<span class="badge">' + bindings.length + ' 个角色绑定</span>' : "") +
+    (dirty ? '<span class="badge warn">' + dirty + ' 个 dirty</span>' : "") + "</div></div>" +
     '<div class="field-grid">' +
     field("身份", esc(persona.identity || "—")) +
     field("说话风格", esc(persona.speakingStyle || "—")) +
     field("描述", esc(persona.description || "—"), "full") +
+    field("角色级绑定", bindings.length ? bindings.map(function (binding) {
+      var profile = state.profiles.find(function (item) { return item.id === binding.profileId; });
+      return '<span class="chip">' + esc(profile ? profile.name : binding.profileId) + " · " + esc(binding.syncState) + " · 源 v" + binding.sourceVersion + "</span>";
+    }).join(" ") : '<span class="muted">尚未被任何角色记住</span>', "full") +
     "</div></article>";
 }
 
@@ -2222,8 +2870,12 @@ function renderSession(session) {
   var profile = state.profiles.find(function (p) { return p.id === session.profileId; });
   var bindings = session.lorebookBindings.map(function (binding) {
     var book = state.lorebooks.find(function (b) { return b.id === binding.lorebookId; });
-    return '<span class="chip">' + esc(book ? book.name : binding.lorebookId) + " · " + esc(binding.mode) + "</span>";
+    var stale = binding.mode === "pinned" && book && binding.version < book.currentVersion;
+    return '<span class="chip">' + esc(book ? book.name : binding.lorebookId) + " · " + esc(binding.mode) +
+      (binding.version != null ? " v" + binding.version : "") +
+      (stale ? " · 最新 v" + book.currentVersion : "") + "</span>";
   }).join(" ") || '<span class="muted">无</span>';
+  var pin = profile ? state.pinnedMemories.find(function (item) { return item.profileId === profile.id; }) : null;
   var messages = session.memory.shortTerm.length
     ? session.memory.shortTerm.map(function (message) {
         return "用户（" + (message.personaName || session.personaSnapshot.name) + "）：" + message.text;
@@ -2232,19 +2884,30 @@ function renderSession(session) {
   var history = session.personaHistory.length
     ? session.personaHistory.map(function (h) { return h.name + "（前 " + h.turns + " 条）"; }).join(" → ")
     : "（无）";
+  var syncBadge = session.personaSyncState === "dirty"
+    ? '<span class="badge warn">身份副本 dirty</span>'
+    : session.personaSyncState === "detached"
+      ? '<span class="badge warn">身份副本 detached</span>'
+      : '<span class="badge good">身份副本 clean</span>';
 
   return '<article class="entity">' +
     '<div class="entity-head"><div><h4>' + esc(session.title) + '</h4><div class="sub">会话 · id ' + esc(session.id) + ' · 档案 v' + session.profileVersion + '</div></div>' +
     '<div class="badges"><span class="badge good">' + esc(session.status) + '</span>' +
     (session.personaDetached ? '<span class="badge warn">身份卡已删除 · 用快照</span>' : "") +
-    '<span class="badge">memory: ' + esc(session.memory.scope) + '</span></div></div>' +
+    syncBadge +
+    '<span class="badge">scope: ' + esc(session.memory.scope) + '</span></div></div>' +
     '<div class="field-grid">' +
     field("角色档案", profile ? esc(profile.name) + "（v" + profile.cardVersion + "）" : "（缺失）") +
-    field("当前身份卡", esc(session.personaSnapshot.name) + (session.personaId ? "" : "（快照）")) +
+    field("当前身份卡", esc(session.personaSnapshot.name) + (session.personaId ? "" : "（快照）") + " · " + esc(session.personaSyncState)) +
+    field("身份卡绑定", session.personaBindingId ? esc(session.personaBindingId) + " · 源 v" + session.personaSourceVersion : '<span class="muted">无</span>') +
     field("身份卡历史", esc(history), "full") +
     field("世界书绑定", bindings, "full") +
+    field("置顶记忆（角色级）", pin ? (pin.content.length + " / " + pin.charLimit + " 字符 · 跨会话共享") : '<span class="muted">无</span>') +
     field("最近消息", messages, "full") +
     "</div>" +
+    detailsBlock("记忆分层", "context: 会话级（" + session.memory.shortTerm.length + " 条消息）\n" +
+      "pinned: 角色级（" + (pin && pin.content ? pin.content.length + " 字符" : "空") + "，所有会话共享）\n" +
+      "diary: 角色 + 日期（" + state.diaryEntries.filter(function (entry) { return entry.profileId === session.profileId; }).length + " 条，注入策略未定）") +
     '<div style="margin-top:10px"><button type="button" class="btn mini" data-session-preview="' + esc(session.id) + '">预览这个会话</button></div>' +
     "</article>";
 }
@@ -2259,6 +2922,9 @@ function renderJson() {
     profiles: state.profiles,
     lorebooks: state.lorebooks,
     personas: state.personas,
+    personaBindings: state.personaBindings,
+    pinnedMemories: state.pinnedMemories,
+    diaryEntries: state.diaryEntries,
     sessions: state.sessions
   }, null, 2);
 }
@@ -2322,6 +2988,12 @@ function renderPreview() {
       }).join("") + "</div>"
     : "";
 
+  var memoryNotes = (preview.memoryNotes || []).length
+    ? '<div class="preview-warnings">' + preview.memoryNotes.map(function (note) {
+        return '<div class="warn-line" style="background:#faf6ee;color:#5c5144">' + esc(note) + "</div>";
+      }).join("") + "</div>"
+    : "";
+
   var sections = preview.sections.map(function (section, index) {
     var empty = !section.text || section.text === "（无）" || section.text === "（还没有消息）";
     return '<li class="prompt-section">' +
@@ -2331,7 +3003,7 @@ function renderPreview() {
   }).join("");
 
   var matched = preview.matched.length
-    ? '<table class="match-table"><thead><tr><th>命中条目</th><th>来源书</th><th>位置</th><th>order</th><th>绑定</th></tr></thead><tbody>' +
+    ? '<table class="match-table"><thead><tr><th>命中条目</th><th>来源书 / 版本</th><th>位置</th><th>order</th><th>绑定</th></tr></thead><tbody>' +
       preview.matched.map(function (entry) {
         return "<tr><td>" + esc(entry.keys.join(" / ") || "常驻") + "</td><td>" + esc(entry.bookName) + "</td><td>" + esc(entry.position) + "</td><td>" + entry.insertionOrder + "</td><td>" + esc(entry.bindingMode) + "</td></tr>";
       }).join("") + "</tbody></table>"
@@ -2339,7 +3011,7 @@ function renderPreview() {
 
   root.innerHTML = '<div class="preview-summary"><span><b>' + esc(preview.sessionTitle) + '</b> · 档案 v' + preview.profileVersion + ' · 身份卡 ' + esc(preview.personaName) + '</span>' +
     '<span>约 ' + preview.totalTokens + ' tokens · ' + preview.matched.length + ' 条世界书命中</span></div>' +
-    warnings +
+    warnings + memoryNotes +
     '<ol class="prompt-flow">' + sections + "</ol>" +
     '<h3 style="font-size:15px;margin-top:18px">命中的世界书条目</h3>' + matched +
     '<p class="hint" style="margin-top:12px">原型只做数据拼装，不生成角色回复；顺序是示意，用来暴露字段和绑定的关系，不是最终提示词编排。</p>';
