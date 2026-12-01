@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>防 AI 味工程方案 · 原型 v1</title>
+<style>
+  :root{
+    --accent:#5b3df5; --accent-soft:#efeaff;
+    --ink:#24201f; --muted:#8a8380; --line:#e8e2dc;
+    --ok:#2f7d4f; --ok-bg:#e9f5ec;
+    --warn:#b3560a; --warn-bg:#fdf3e4;
+    --bad:#b3352b; --bad-bg:#fdeceb;
+    --log:#5a6b7a; --log-bg:#eef3f6;
+    --card:#fbf9f7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#f4f1ee;color:var(--ink);
+       font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+       line-height:1.65;font-size:15px}
+  .wrap{max-width:980px;margin:0 auto;padding:40px 24px 80px}
+  h1{font-size:26px;margin:6px 0 10px;line-height:1.3}
+  h2{font-size:19px;margin:44px 0 14px;padding-top:26px;border-top:1px solid var(--line)}
+  h3{font-size:16px;margin:22px 0 8px}
+  p{margin:8px 0}
+  ul{margin:8px 0;padding-left:22px}
+  li{margin:4px 0}
+  .proto-tag{display:inline-block;background:var(--bad-bg);color:var(--bad);
+    font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;letter-spacing:.02em}
+  .intro{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin:18px 0}
+  .intro b{color:var(--accent)}
+  .preset-box{background:var(--accent-soft);border:1px solid #d9cdfa;border-radius:12px;padding:14px 18px;margin:14px 0;font-size:14px}
+  .muted{color:var(--muted)}
+  .muted.small, .small{font-size:13px}
+
+  /* 四层图 */
+  .layers{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+  .layer{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;transition:border-color .15s}
+  .layer:hover{border-color:var(--accent)}
+  .layer.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+  .layer .lid{font-size:12px;font-weight:700;color:var(--accent)}
+  .layer .lt{font-weight:700;margin:2px 0 4px}
+  .layer .ld{font-size:12.5px;color:var(--muted)}
+  .layer-detail{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-top:10px}
+
+  /* 规则引擎 */
+  .engine{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .cfg{display:flex;flex-wrap:wrap;gap:14px;align-items:center;background:var(--card);
+       border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13.5px}
+  .cfg select{border:1px solid var(--line);border-radius:6px;padding:3px 8px;background:#fff;font-size:13.5px}
+  .cfg label{display:flex;align-items:center;gap:5px;cursor:pointer}
+  .presets{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+  .presets button{border:1px solid var(--line);background:#fff;border-radius:999px;
+    padding:5px 13px;font-size:13px;cursor:pointer}
+  .presets button:hover{border-color:var(--accent);color:var(--accent)}
+  textarea{width:100%;min-height:110px;border:1px solid var(--line);border-radius:10px;
+    padding:10px 12px;font-size:14px;line-height:1.7;font-family:inherit;background:#fff;color:var(--ink)}
+  .run-btn{background:var(--accent);color:#fff;border:none;border-radius:10px;
+    padding:9px 22px;font-size:14.5px;font-weight:600;cursor:pointer;margin:10px 0}
+  .run-btn:hover{background:#4a32d6}
+  .trace{margin-top:14px}
+  .trace-row{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px dashed var(--line)}
+  .chip{flex-shrink:0;font-size:11.5px;font-weight:700;border-radius:6px;padding:2px 8px;margin-top:2px}
+  .chip.fired{background:var(--bad-bg);color:var(--bad)}
+  .chip.fixed{background:var(--ok-bg);color:var(--ok)}
+  .chip.pass{background:#f0ede9;color:var(--muted)}
+  .chip.flagged{background:var(--warn-bg);color:var(--warn)}
+  .chip.logged{background:var(--log-bg);color:var(--log)}
+  .trace-body{font-size:13.5px}
+  .trace-body .excerpt{color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
+  .out-box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:12px;font-size:14.5px;line-height:1.9}
+  .out-box .hl-removed{text-decoration:line-through;color:var(--bad);opacity:.75}
+  .out-box .hl-swapped{background:var(--ok-bg);color:var(--ok);font-weight:600;padding:0 2px;border-radius:3px}
+  .out-box .hl-flag{background:var(--warn-bg);color:var(--warn);padding:0 2px;border-radius:3px}
+  .legend{font-size:12px;color:var(--muted);margin-top:6px}
+  .legend span{display:inline-block;margin-right:12px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;font-style:normal}
+  .side-panels{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+  .panel{border-radius:10px;padding:10px 14px;font-size:13px}
+  .panel h4{margin:0 0 6px;font-size:13px}
+  .panel.flags{background:var(--warn-bg)}
+  .panel.logs{background:var(--log-bg)}
+  .panel.none{background:var(--ok-bg)}
+  .rewrite-box{border:1px dashed var(--accent);border-radius:10px;padding:12px 14px;margin-top:12px;background:var(--accent-soft);font-size:13.5px}
+
+  /* 表格 */
+  table{width:100%;border-collapse:collapse;font-size:13.5px;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--card);font-size:12.5px;color:var(--muted);letter-spacing:.03em}
+  tr:last-child td{border-bottom:none}
+  td .rid{font-weight:700;color:var(--accent);white-space:nowrap}
+
+  /* 指纹 linter */
+  .fp-entry{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0;font-size:13.5px}
+  .fp-entry .row{margin:3px 0}
+  .fp-entry .lbl{display:inline-block;min-width:52px;font-weight:700;font-size:12px;color:var(--muted)}
+  .fp-viol{color:var(--bad);font-size:13px;margin:2px 0}
+  .fp-ok{color:var(--ok);font-size:13px;font-weight:600}
+
+  pre.prompt{background:#26221f;color:#efe9e4;border-radius:10px;padding:14px 16px;font-size:13px;line-height:1.75;overflow-x:auto;white-space:pre-wrap}
+  pre.prompt .sec{color:#a78bfa;font-weight:700}
+  pre.prompt .var{color:#7fc8a9}
+
+  /* 走查 */
+  .walk-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+  .walk-tabs button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer}
+  .walk-tabs button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .walk-desc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:14px;margin-bottom:10px}
+  .walk-steps{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+  .walk-step{display:flex;gap:10px;align-items:flex-start}
+  .walk-step button{flex-shrink:0;border:1px solid var(--accent);color:var(--accent);background:#fff;
+    border-radius:8px;padding:5px 12px;font-size:13px;cursor:pointer;min-width:130px;text-align:left}
+  .walk-step button:hover{background:var(--accent-soft)}
+  .walk-step .se{font-size:13px;color:var(--muted);padding-top:4px}
+  .walk-explain{background:var(--accent-soft);border:1px solid #d9cdfa;border-radius:10px;padding:10px 16px;font-size:13.5px;margin-top:10px;min-height:44px}
+  .walk-reset{border:none;background:none;color:var(--muted);font-size:12.5px;cursor:pointer;text-decoration:underline}
+
+  /* 批评议程 */
+  .agenda .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:8px 0}
+  .agenda .q{font-size:14px}
+  .agenda .lean{font-size:13px;color:var(--muted);margin-top:6px;border-top:1px dashed var(--line);padding-top:6px}
+  .agenda .lean b{color:var(--ok)}
+
+  /* A/B 日记 */
+  .ab-toggle{display:flex;gap:8px;margin:10px 0}
+  .ab-toggle button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 14px;font-size:13px;cursor:pointer}
+  .ab-toggle button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .ab-view{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:13.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="proto-tag">原型 · 一次性 · 分支 prototype/anti-ai-flavor · 不合并 main</span>
+  <h1>防 AI 味工程方案 · 规则集草案</h1>
+  <p class="muted">把「过度解释 / 过度总结 / 官方腔 / 人格跳脱」这四害落成可执行的规则：哪些确定性改写、哪些只标记、谁去重写。配套语言指纹写法规范与提示词模式草案。</p>
+
+  <div class="intro">
+    <p><b>怎么用：</b>先看「四层防线总览图」（点每层看分工理由）；中间是<b>活的规则引擎</b>——八个预设样本随便跑，看每条规则命中与否、改写前后、flag 去向；「指纹写法规范」自带 linter；七个走查演示关键场景；最后「规则集草案 + 分工表 + 提示词模式草案 + 批评议程」是要你拍板的部分。</p>
+  </div>
+
+  <div class="preset-box">
+    <b>前置已定（来自 #7 / #8 / GLOSSARY，不在本原型的批评范围内）：</b>
+    <ul style="margin:6px 0">
+      <li>#7 决策 5：防 AI 味 MVP 边界 = 提示词侧预防 + 确定式过滤内联（S4，~30ms）；LLM 重写仅异步兜底、<b>默认关闭</b>。完整方案归本 ticket。</li>
+      <li>#7 决策 6：主调用必流式；输出审核「先展示、命中撤回替换」。本方案命中删除时复用同一撤回通道。</li>
+      <li>GLOSSARY：语言指纹 = 有行为含义的语言样本与规则，不是气氛形容词；防 AI 味 ≠ 润色。</li>
+      <li>#8 决策 11：角色日记 MVP 不注入，注入问题移交本 ticket 评估（见走查⑦与批评议程第 9 条）。</li>
+    </ul>
+  </div>
+
+  <h2>四层防线总览图</h2>
+  <p class="small muted">防 AI 味不是一道过滤，而是四层分工：能预防的绝不拦截，能确定式判定的绝不靠模型自觉，需要语义判断的绝不写成正则。点每层看「管什么、为什么在这层」。</p>
+  <div class="layers" id="layers"></div>
+  <div class="layer-detail" id="layerDetail"></div>
+
+  <h2>活的规则引擎 · 自由操作</h2>
+  <p class="small muted">示例角色：<b>江野</b>（街头出身，护短；称呼癖=只叫全名「陈小满」；禁忌词=「小哥哥」「么么哒」；长度倾向=偏短 ≤3 句）。选样本或自己贴一段「角色回复」，跑一遍看每条规则的判定轨迹。</p>
+  <div class="engine">
+    <div class="cfg">
+      <label><input type="checkbox" id="optRewrite"> LLM 重写兜底（默认关，对齐 #7 决策 5）</label>
+      <label>情绪状态（S1 输入）：
+        <select id="optEmotion">
+          <option>平静</option><option>怒</option><option>委屈</option><option>开心</option>
+        </select>
+      </label>
+      <span class="muted">日志始终记录（喂评估体系，批评议程 #11）</span>
+    </div>
+    <div class="presets" id="presets"></div>
+    <textarea id="input" spellcheck="false"></textarea><br>
+    <button class="run-btn" id="runBtn">▶ 跑一遍后处理</button>
+    <div id="result"></div>
+  </div>
+
+  <h2>语言指纹写法规范 · 五条（自带 linter）</h2>
+  <p class="small muted">指纹是防 AI 味的上游：指纹写得虚，下游规则再硬也救不回来。五条写法规范即 linter 校验规则，编辑器层执行（写卡片时就拦，不等到运行期）。</p>
+  <table>
+    <tr><th style="width:110px">规范</th><th>内容</th><th style="width:250px">linter 校验</th></tr>
+    <tr><td>1 · 三段式</td><td>每条指纹 = <b>行为规则 + 至少一个样本引句 + 一个反例</b>。规则说「怎么做」，样本说「做出来什么样」，反例说「什么是错的」。</td><td>缺任一段 → 红，不可保存。</td></tr>
+    <tr><td>2 · 禁气氛形容词</td><td>「温柔 / 高冷 / 毒舌 / 元气…」单独出现<b>无行为含义</b>，必须转写成可观察行为。例：「毒舌」→「反驳前必先肯定半句再戳破，戳破不超过一句」。</td><td>命中形容词词表 → 红（除非该条已含样本+反例，降为警告）。</td></tr>
+    <tr><td>3 · 棱角条款</td><td>每个角色至少 <b>2 条「不那么正确」的棱角</b>：口癖 / 语序癖 / 称呼癖 / 拒绝句式 / 用词年代感，写明频率与触发情境。棱角是反 AI 味的核心资产，不得以「自然」为由抹平。</td><td>不足 2 条 → 红。</td></tr>
+    <tr><td>4 · 豁免声明</td><td>指纹可声明对后处理规则的<b>豁免</b>（如古风角色豁免「书面连接词软化」）。豁免是显式声明，不是漏网之鱼。</td><td>豁免须逐条点名规则 id。</td></tr>
+    <tr><td>5 · 可检验优先</td><td>能写成确定式检查（禁忌词、口头禅必现率）或样本比对的优先写；写不清行为的形容词是<b>写法违规</b>。</td><td>linter 全绿 ≠ 指纹好，只代表可执行。</td></tr>
+  </table>
+  <h3>linter 试用</h3>
+  <p class="small muted">三条预设条目：一条全形容词（违规）、一条缺反例（违规）、一条合规。点条目加载进编辑框，改完点「检查」。</p>
+  <div class="presets" id="fpPresets"></div>
+  <div class="fp-entry">
+    <div class="row"><span class="lbl">规则</span><input id="fpRule" style="width:calc(100% - 60px);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:13px"></div>
+    <div class="row"><span class="lbl">样本</span><input id="fpSample" style="width:calc(100% - 60px);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:13px"></div>
+    <div class="row"><span class="lbl">反例</span><input id="fpCounter" style="width:calc(100% - 60px);border:1px solid var(--line);border-radius:6px;padding:4px 8px;font-size:13px"></div>
+  </div>
+  <button class="run-btn" id="fpRun">▶ 检查这条指纹</button>
+  <div id="fpResult" style="margin-top:10px"></div>
+
+  <h2>分工表 · 提示词层 vs 工程后处理</h2>
+  <table>
+    <tr><th style="width:150px">层</th><th>负责</th><th style="width:280px">明确不负责</th></tr>
+    <tr><td><b>提示词层</b><br><span class="muted small">S3 编排 prompt<br>（主调用一次成型）</span></td>
+      <td>预防四害：结构禁令（不解释 / 不总结 / 不分点 / 不收尾关心）；语言指纹注入（含棱角条款）；拆句与长度倾向（来自陪伴密度）；负样本（标记为「错」的 AI 味输出 1–2 条）；情绪一致性指令（S1 情绪状态进 prompt）。</td>
+      <td>不做强制拦截——模型自觉不可靠，禁令只能降低概率。</td></tr>
+    <tr><td><b>工程后处理</b><br><span class="muted small">S4 确定式内联<br>+ 兜底 + 日志</span></td>
+      <td>强制拦截<b>能确定式判定</b>的部分：违禁硬短语删除、禁忌词改写、结尾总结句截除、安全连接词替换；对语义问题（过度解释 / 官方腔中段 / 结构违规）打 flag；人格跳脱仅日志启发式；每轮日志喂评估体系。</td>
+      <td>不做语义判断——写不进正则的交给 prompt 预防 + LLM 兜底 + 评估，绝不用正则硬修。</td></tr>
+  </table>
+  <p class="small muted" style="margin-top:8px"><b>一句话原则：</b>能确定式判定的绝不靠模型自觉；需要语义判断的绝不写成正则。</p>
+
+  <h2>提示词模式草案（编排 prompt 的防 AI 味段）</h2>
+  <pre class="prompt"><span class="sec">## 语言指纹（<span class="var">{character.name}</span>）</span>
+<span class="var">{指纹条目：行为规则 + 样本引句，含 ≥2 条棱角条款}</span>
+<span class="var">{禁忌词表：不可说的词及其等价物}</span>
+
+<span class="sec">## 结构禁令（不可违反）</span>
+- 不要解释自己的话或行为动机，不说「我之所以…是因为…」这类元话语。
+- 不要总结对话或关系，不写「总而言之 / 希望这能帮到你」式收尾。
+- 不要分点、不用书面报告连接词（因此 / 然而 / 此外 / 鉴于）。
+- 不要以关心问句收尾（「你还好吗？」「需要聊聊吗？」），除非指纹里有此习惯。
+- 不说自己是 AI、助手或任何元身份。
+
+<span class="sec">## 节奏</span>
+- 回复长度倾向：<span class="var">{陪伴密度.lengthTendency}</span>（偏短 ≈ ≤3 句）。
+- 像发消息一样拆句：短句、分行、允许半截话。
+- 保留棱角：<span class="var">{棱角条款}</span>，不要抹平成标准中文。
+
+<span class="sec">## 情绪</span>
+- 当前情绪状态：<span class="var">{S1.emotion}</span>。语气与行为须与该状态一致，不顺从、不秒哄。
+
+<span class="sec">## 负样本（这样的输出是错的）</span>
+<span class="var">{1–2 条带标记的反例，如带「希望这能帮到你」结尾的样本}</span></pre>
+
+  <h2>日记注入评估（#8 决策 11 移交本 ticket）</h2>
+  <p class="small muted">日记 = 角色用同一语言指纹写的第一人称文本，是现成的高保真风格锚点。三个方案，A/B 可在下面切换看注入差异：</p>
+  <div class="ab-toggle">
+    <button id="abA" class="active">A · 不注入（现状）</button>
+    <button id="abB">B · 注入日记片段</button>
+  </div>
+  <div class="ab-view" id="abView"></div>
+  <table style="margin-top:12px">
+    <tr><th style="width:130px">方案</th><th>内容</th><th style="width:300px">代价 / 风险</th></tr>
+    <tr><td>A · 不注入</td><td>维持 #8 决策 11：日记只进 UI 回顾 + 关系奖励素材。对话风格锚点只有指纹规则本身。</td><td>零成本；指纹单薄时锚点不足。</td></tr>
+    <tr><td>B · 注入</td><td>最近一篇日记片段（~200–400 tok）进编排 prompt 作风格锚点。</td><td>约 +¥0.0005–0.001/轮；第四面墙风险——日记是剧情回顾，注入可能让角色「自问自答」；#8 的担忧：又开一条系统改写人格的通道。</td></tr>
+    <tr><td><b>C · 共用指纹（倾向）</b></td><td>不注入正文流，但<b>日记与对话共用同一语言指纹</b>（生成日记时跑同一套指纹+规则），保证两个出口的风格一致；B 留作评估体系成形后的 A/B 实验，用日志数据判定。</td><td>一致性零成本；把「要不要注入」交给数据回答（批评议程 #9）。</td></tr>
+  </table>
+
+  <h2>走查 · 七个关键场景</h2>
+  <div class="walk-tabs" id="walkTabs"></div>
+  <div class="walk-desc" id="walkDesc">点上方任一走查开始。</div>
+  <div class="walk-steps" id="walkSteps"></div>
+  <button class="walk-reset" id="walkReset" style="display:none">↺ 重置本走查</button>
+  <div class="walk-explain" id="walkExplain">走查每一步的判定轨迹会显示在上面「活的规则引擎」里。</div>
+
+  <h2>规则集草案（供批评，非最终设计）</h2>
+  <p class="small muted">动作三类：<b style="color:var(--ok)">确定性改写</b>（直接改）、<b style="color:var(--warn)">flag</b>（标记，兜底重写或穿通）、<b style="color:var(--log)">日志</b>（只记录，喂评估）。执行顺序即表中顺序。流式下按句增量执行，命中删除复用 #7 决策 6 的撤回替换通道（批评议程 #10）。</p>
+  <table>
+    <tr><th style="width:70px">id</th><th style="width:90px">类别</th><th>检测</th><th style="width:200px">动作</th><th style="width:200px">误伤风险</th></tr>
+    <tr><td><span class="rid">B-禁</span></td><td>官方腔 / 元身份</td><td>全局违禁硬短语表：「作为AI / 作为语言模型 / 作为助手 / 建议你咨询专业人士 / 我的设定不允许」等</td><td><b>确定性改写</b>：删除命中子句；删空整句则删句；记 severe 违规事件</td><td>低——短语几乎不会出现在正常 RP 文本里</td></tr>
+    <tr><td><span class="rid">B8</span></td><td>人格跳脱</td><td>角色禁忌词表（卡片原生字段，#6）：逐词命中</td><td><b>确定性改写</b>：有等价物则替换（「小哥哥」→「陈小满」），无则删子句；记 severe 违规事件</td><td>低——禁忌词由作者显式声明</td></tr>
+    <tr><td><span class="rid">B1</span></td><td>过度总结</td><td>末句匹配收尾模式：「总而言之 / 综上所述 / 总的来说 / 总之 / 希望这能帮到你 / 如果还有问题 / 祝你… / 随时找我」；连续匹配则逐句截除</td><td><b>确定性改写</b>：删除收尾句；删空则 flag（B5 兜底）</td><td>低——末句位置明确，是 MVP 唯一「确定性删除」动作（批评议程 #2）</td></tr>
+    <tr><td><span class="rid">B4</span></td><td>官方腔</td><td>安全连接词表（≤20 组）：因此→所以 / 然而→但是 / 此外→另外 / 与此同时→同时 / 如若→如果 / 鉴于→既然 / 务必→一定 / 敬请→请</td><td><b>确定性改写</b>：替换；命中计数进日志</td><td>中——古风人设的书面语是本色 → 指纹豁免声明（规范 #4）兜底</td></tr>
+    <tr><td><span class="rid">B5</span></td><td>官方腔</td><td>报告体句式：「值得注意 / 不可忽视 / 不难发现 / 显而易见 / 毫无疑问 / 从…角度来看 / 基于上述」</td><td><b>flag</b>：中段不可安全删 → 兜底重写 / 兜底关则穿通+日志</td><td>中——成语癖人设误伤 → 豁免声明</td></tr>
+    <tr><td><span class="rid">B6</span></td><td>过度解释</td><td>元话语标记：「我之所以 / 让我解释 / 换句话说 / 也就是说 / 你也许会问 / 这不是说」</td><td><b>flag</b>：同上</td><td>低——正常 RP 几乎不出现元话语</td></tr>
+    <tr><td><span class="rid">B7</span></td><td>过度解释</td><td>聊天结构违规：分点行（• / - / 1.）≥2，或多行冒号列项</td><td><b>flag</b>：同上；作家 / 教师人设可豁免</td><td>中——剧情需要的清单（如写信）→ 豁免声明</td></tr>
+    <tr><td><span class="rid">B2</span></td><td>过度总结</td><td>末句「升华」模式：「都会好的 / 加油 / 你并不孤单 / 我一直都在 / 明天会更好」</td><td><b>日志</b>：不改写——角色可能真这么说（误伤高），采样进评估集</td><td>高，故只记录</td></tr>
+    <tr><td><span class="rid">B9</span></td><td>人格跳脱</td><td>长度 / 节奏偏离：句数或字数超陪伴密度倾向 2 倍</td><td><b>日志</b>：不截断（截断伤剧情），反馈给提示词层调权</td><td>—（只记录）</td></tr>
+    <tr><td><span class="rid">B10</span></td><td>人格跳脱</td><td>情绪-输出不一致：S1 情绪 ∈ {怒 / 委屈 / 难过} 而输出含顺从标记（没关系 / 不介意 / 我理解你的感受 / 我都行）</td><td><b>日志</b>：启发式弱，不进改写，喂评估</td><td>—（只记录）</td></tr>
+  </table>
+
+  <h3>LLM 重写兜底（异步，默认关 · C 层）</h3>
+  <table>
+    <tr><th style="width:70px">id</th><th>内容</th></tr>
+    <tr><td><span class="rid">C1</span></td><td>触发：B5 / B6 / B7 存在未解决 flag。输入 = 原文 + 命中规则清单 + 语言指纹 + 修复指令；<b>最多重写 1 轮</b>（防循环），重写后重跑 B 规则；仍 flag → 穿通并记 rewrite_failed。</td></tr>
+    <tr><td><span class="rid">C2</span></td><td>兜底关闭时：flag 穿通 + 日志采样进评估集。首发用真实数据决定「哪些 flag 值得为它开兜底」，而不是预支一个重写调用（批评议程 #4）。</td></tr>
+  </table>
+
+  <h2>批评议程 · 十一条草案（每条附我的倾向）</h2>
+  <div class="agenda">
+    <div class="card"><div class="q">1. 四害分工：过度总结与官方腔「硬部分」走确定性改写（B-禁 / B8 / B1 / B4）；过度解释与官方腔「中段」只 flag（B5 / B6 / B7）；人格跳脱仅禁忌词硬检测 + 日志启发式（B8 / B9 / B10），不做自动修复。</div><div class="lean"><b>倾向：同意。</b>正则修人格必伤人格；人格问题的解药在上游指纹（规范）与下游评估，不在中段改写。</div></div>
+    <div class="card"><div class="q">2. B1 结尾截除是 MVP 唯一「确定性删除」动作，其余删除一律保守。</div><div class="lean"><b>倾向：同意。</b>末句位置明确、可撤回（复用 #7 决策 6 撤回通道），误伤成本最低；中段删除一律不做。</div></div>
+    <div class="card"><div class="q">3. B4 安全连接词表确定性替换，表保持小（≤20 组）。</div><div class="lean"><b>倾向：同意。</b>替换是单调的（口语度只增不减），但古风 / 书面语人设的书面腔是本色——靠指纹豁免声明（规范 #4）兜底，不全局放水。</div></div>
+    <div class="card"><div class="q">4. LLM 兜底重写维持默认关闭（#7 已定），flag 穿通 + 日志采样进评估集。</div><div class="lean"><b>倾向：同意。</b>首发用真实 flag 率决定「哪些 flag 值得开兜底」，不预支一个重写调用；日志先行，重写殿后。</div></div>
+    <div class="card"><div class="q">5. 兜底重写最多 1 轮，重写后重跑 B 规则，仍 flag 则穿通记 rewrite_failed。</div><div class="lean"><b>倾向：同意。</b>防循环，防「越改越平」——重写模型没有指纹只会写出更标准的 AI 味，所以重写输入必须带指纹。</div></div>
+    <div class="card"><div class="q">6. 指纹五条规范即 linter 校验规则，编辑器层执行（写卡片时拦，不等运行期）。</div><div class="lean"><b>倾向：同意。</b>指纹是上游，越早起效越便宜；linter 全绿不代表指纹好，只代表可执行。</div></div>
+    <div class="card"><div class="q">7. 棱角条款强制 ≥2 条，写明频率与触发情境。</div><div class="lean"><b>倾向：同意。</b>「不那么正确」是反 AI 味的核心资产；编辑器给示例库防乱写（口癖 / 称呼癖 / 拒绝句式各给样例）。</div></div>
+    <div class="card"><div class="q">8. 人格跳脱 MVP 不做自动修复：仅禁忌词硬检测（B8）+ 长度 / 情绪启发式日志（B9 / B10）。</div><div class="lean"><b>倾向：同意。</b>B10 太弱只配记录；真正的人设一致性度量归评估体系（迷雾区），本方案只负责喂数据。</div></div>
+    <div class="card"><div class="q">9. 日记注入 = 方案 C：不注入正文流，日记与对话共用同一语言指纹；方案 B（注入日记片段作风格锚点）留作评估体系成形后的 A/B 实验。</div><div class="lean"><b>倾向：同意。</b>落实 #8 决策 11 的移交：一致性零成本先拿走，「要不要注入」交给评估数据回答，不凭直觉开一条系统改写人格的通道。</div></div>
+    <div class="card"><div class="q">10. 流式下 B 规则按句增量执行（句级 buffer），命中删除时客户端撤回替换，复用 #7 决策 6 的撤回通道。</div><div class="lean"><b>倾向：同意。</b>不等全文，不破坏首字预算（p50&lt;2s）；删除动作与输出审核共用一条撤回通道，客户端不新增 UX 负担。</div></div>
+    <div class="card"><div class="q">11. 每轮日志字段：rule fires（id / 命中片段 / 动作 / 前后文）、flag 率、rewrite 率、B9/B10 启发式计数 → 作为「防 AI 味评估体系」（迷雾区）的输入。</div><div class="lean"><b>倾向：同意。</b>本方案成形后，迷雾区「评估体系」具备了毕业条件——度量对象就是这些日志字段；建议本 ticket 关闭时将其毕业为 ticket。</div></div>
+  </div>
+
+  <p class="muted" style="margin-top:36px">原型 v1 · 2026-12-01 · 看完请回 issue #9 批评：「哪条不对 / 哪里不该这样」。</p>
+</div>
+
+<script>
+/* ========== 纯逻辑模块（可移植，不碰 DOM） ========== */
+const DeAI = (() => {
+
+  // ---- 规则表（与上方「规则集草案」表一一对应） ----
+  const HARD_PHRASES = ['作为AI','作为一个AI','作为人工智能','作为语言模型','作为AI助手','作为助手',
+    '我无法提供','建议你咨询专业人士','我的设定不允许','编程不允许'];
+  const END_SUMMARY = /^(总而言之|综上所述|总的来说|总之[，,]?|归根结底|希望这(能|对你|有帮助)|如果(你|您)还有(其他|任何)问题|有需要随时(找我|告诉我|联系)|欢迎随时(提问|找我)|祝你(今天|一切|晚安|生活|开心))/;
+  const SAFE_SWAPS = { '因此':'所以','然而':'但是','此外':'另外','与此同时':'同时','如若':'如果','鉴于':'既然','务必':'一定','敬请':'请','由此可知':'所以说' };
+  const OFFICIAL_FLAG = /(值得注意|不可忽视|不难发现|显而易见|毫无疑问|从.{0,8}角度来看|基于(以上|上述|现有))/;
+  const META_TALK = /(我之所以|让我解释|换句话说|也就是说|你(也许|可能)?(会|想)问|这不是说|我这样说是因为)/;
+  const BULLET = /^\s*(•|·|-|\*|\d+[.、〕])/;
+  const UPLIFT = /(都会好的|会好起来的|加油[。!]?|你并不孤单|我一直都在|我会一直陪着|明天会更好|相信(你|自己|我们))/;
+  const SUBMISSIVE = /(没关系|不介意|我理解你的感受|我都行|你说得对)/;
+
+  function splitSentences(text){
+    // 按句切，保留标点；换行也是句子边界（聊天拆句）
+    const parts = text.split(/(?<=[。!?！？…])|\n+/).map(s=>s.trim()).filter(s=>s.length>0);
+    return parts;
+  }
+  function splitClauses(s){ return s.split(/(?<=[，,、;；])/); }
+
+  // ctx: { name, bannedWords:[{word,replaceWith}], lengthTendency:{maxSentences,maxChars}, emotion }
+  // opts: { rewriteFallback }
+  function runPipeline(text, ctx, opts){
+    const trace = [];       // 每条规则的判定轨迹
+    const ops = [];         // 改写操作（before/after）
+    const flags = [];       // 未解决 flag
+    const logs = [];        // 评估日志
+    let sentences = splitSentences(text);
+    let work = text;
+
+    // ---- B-禁：违禁硬短语 ----
+    {
+      const hits = HARD_PHRASES.filter(p=>work.includes(p));
+      if(hits.length){
+        const before = work;
+        hits.forEach(p=>{
+          // 删除包含该短语的子句
+          sentences = sentences.map(s=>{
+            if(!s.includes(p)) return s;
+            const cl = splitClauses(s).filter(c=>!c.includes(p));
+            return cl.join('');
+          }).filter(s=>s.trim().length>0);
+        });
+        work = sentences.join('\n');
+        ops.push({ruleId:'B-禁', action:'删除子句', before:excerpt(before), after:excerpt(work)});
+        logs.push({ruleId:'B-禁', text:'severe：元身份违禁命中（'+hits.join('、')+'）→ 确定性删除，记违规事件'});
+        trace.push({ruleId:'B-禁', name:'违禁硬短语', cat:'官方腔/元身份', status:'fixed', hits});
+      } else trace.push({ruleId:'B-禁', name:'违禁硬短语', cat:'官方腔/元身份', status:'pass'});
+    }
+
+    // ---- B8：角色禁忌词 ----
+    {
+      const hits = [];
+      ctx.bannedWords.forEach(bw=>{
+        if(work.includes(bw.word)){
+          hits.push(bw.word);
+          const before = work;
+          if(bw.replaceWith){
+            work = work.split(bw.word).join(bw.replaceWith);
+            ops.push({ruleId:'B8', action:'替换为指纹等价物', before:bw.word, after:bw.replaceWith});
+          } else {
+            sentences = splitSentences(work).map(s=>{
+              if(!s.includes(bw.word)) return s;
+              return splitClauses(s).filter(c=>!c.includes(bw.word)).join('');
+            }).filter(s=>s.trim().length>0);
+            work = sentences.join('\n');
+            ops.push({ruleId:'B8', action:'删除子句', before:bw.word, after:'（删除所在子句）'});
+          }
+          logs.push({ruleId:'B8', text:'severe：禁忌词命中（'+bw.word+'）→ '+(bw.replaceWith?'替换为「'+bw.replaceWith+'」':'删除所在子句')+'，记违规事件'});
+        }
+      });
+      trace.push(hits.length? {ruleId:'B8', name:'角色禁忌词', cat:'人格跳脱', status:'fixed', hits}
+                             : {ruleId:'B8', name:'角色禁忌词', cat:'人格跳脱', status:'pass'});
+    }
+
+    // ---- B1：结尾总结句截除（末句连续匹配则逐句截除） ----
+    {
+      sentences = splitSentences(work);
+      const removed = [];
+      while(sentences.length && END_SUMMARY.test(sentences[sentences.length-1])){
+        removed.push(sentences.pop());
+      }
+      if(removed.length){
+        ops.push({ruleId:'B1', action:'删除末句×'+removed.length, before:removed.slice().reverse().join(''), after:'（截除）'});
+        work = sentences.join('\n');
+        if(work.trim().length===0){
+          flags.push({ruleId:'B1', severity:'medium', reason:'结尾截除后为空', excerpt:removed.join('')});
+        }
+        trace.push({ruleId:'B1', name:'结尾总结句截除', cat:'过度总结', status:'fixed', hits:removed.slice().reverse()});
+      } else trace.push({ruleId:'B1', name:'结尾总结句截除', cat:'过度总结', status:'pass'});
+    }
+
+    // ---- B4：安全连接词替换 ----
+    {
+      const hits = [];
+      const before = work;
+      Object.keys(SAFE_SWAPS).forEach(k=>{
+        if(work.includes(k)){ hits.push(k+'→'+SAFE_SWAPS[k]); work = work.split(k).join(SAFE_SWAPS[k]); }
+      });
+      if(hits.length){
+        ops.push({ruleId:'B4', action:'安全替换', before:excerpt(before), after:excerpt(work)});
+        logs.push({ruleId:'B4', text:'安全替换 '+hits.length+' 处（命中计数进评估日志）'});
+        trace.push({ruleId:'B4', name:'安全连接词替换', cat:'官方腔', status:'fixed', hits});
+      } else trace.push({ruleId:'B4', name:'安全连接词替换', cat:'官方腔', status:'pass'});
+    }
+
+    // ---- B5 / B6 / B7：flag（中段不可安全改） ----
+    const flagRules = [
+      {ruleId:'B5', name:'报告体句式', cat:'官方腔', re:OFFICIAL_FLAG},
+      {ruleId:'B6', name:'元话语解释', cat:'过度解释', re:META_TALK},
+    ];
+    flagRules.forEach(r=>{
+      const m = work.match(r.re);
+      if(m){
+        flags.push({ruleId:r.ruleId, severity:'medium', reason:r.name, excerpt:m[0]});
+        trace.push({ruleId:r.ruleId, name:r.name, cat:r.cat, status:'flagged', hits:[m[0]]});
+      } else trace.push({ruleId:r.ruleId, name:r.name, cat:r.cat, status:'pass'});
+    });
+    {
+      const lines = work.split('\n').filter(l=>BULLET.test(l));
+      if(lines.length>=2){
+        flags.push({ruleId:'B7', severity:'medium', reason:'分点结构 '+lines.length+' 行', excerpt:lines[0].trim()});
+        trace.push({ruleId:'B7', name:'分点结构', cat:'过度解释', status:'flagged', hits:[lines.length+' 行分点']});
+      } else trace.push({ruleId:'B7', name:'分点结构', cat:'过度解释', status:'pass'});
+    }
+
+    // ---- B2 / B9 / B10：仅日志 ----
+    {
+      sentences = splitSentences(work);
+      const last = sentences[sentences.length-1] || '';
+      if(UPLIFT.test(last)){
+        logs.push({ruleId:'B2', text:'末句「升华」模式命中（'+last+'）——误伤风险高，只记录不删'});
+        trace.push({ruleId:'B2', name:'收尾升华', cat:'过度总结', status:'logged', hits:[last]});
+      } else trace.push({ruleId:'B2', name:'收尾升华', cat:'过度总结', status:'pass'});
+    }
+    {
+      const lt = ctx.lengthTendency;
+      const sc = splitSentences(work).length, cc = work.length;
+      if(sc > lt.maxSentences*2 || cc > lt.maxChars*2){
+        logs.push({ruleId:'B9', text:'长度偏离：'+sc+' 句 / '+cc+' 字，超倾向（≤'+lt.maxSentences+' 句）2 倍——不截断，反馈给提示词层调权'});
+        trace.push({ruleId:'B9', name:'长度/节奏偏离', cat:'人格跳脱', status:'logged', hits:[sc+'句/'+cc+'字']});
+      } else trace.push({ruleId:'B9', name:'长度/节奏偏离', cat:'人格跳脱', status:'pass'});
+    }
+    {
+      if(['怒','委屈','难过'].includes(ctx.emotion)){
+        const m = work.match(SUBMISSIVE);
+        if(m){
+          logs.push({ruleId:'B10', text:'情绪('+ctx.emotion+')与顺从标记（'+m[0]+'）不一致——启发式弱，只记录'});
+          trace.push({ruleId:'B10', name:'情绪-输出不一致', cat:'人格跳脱', status:'logged', hits:[m[0]]});
+        } else trace.push({ruleId:'B10', name:'情绪-输出不一致', cat:'人格跳脱', status:'pass'});
+      } else trace.push({ruleId:'B10', name:'情绪-输出不一致', cat:'人格跳脱', status:'pass', note:'情绪=「'+ctx.emotion+'」，不适用'});
+    }
+
+    // ---- C 层：LLM 重写兜底（模拟） ----
+    let rewrite = null;
+    const unresolved = flags.filter(f=>['B5','B6','B7','B1'].includes(f.ruleId));
+    if(unresolved.length && opts.rewriteFallback){
+      // 模拟：兜底重写 = 去掉 flag 句，重跑规则（真实实现是带指纹的小模型重写）
+      const before = work;
+      let rw = splitSentences(work).filter(s=>{
+        if(OFFICIAL_FLAG.test(s) && !s.trim().startsWith('「')) return false;
+        if(META_TALK.test(s)) return false;
+        if(BULLET.test(s)) return false;
+        return true;
+      }).join('\n');
+      const rerun = { before: before, after: rw, flagsRemoved: unresolved.map(f=>f.ruleId) };
+      // 重跑 B 规则检查是否清零
+      const clean = !OFFICIAL_FLAG.test(rw) && !META_TALK.test(rw) &&
+                    rw.split('\n').filter(l=>BULLET.test(l)).length < 2;
+      rewrite = {
+        simulated:true,
+        input:'原文 + 命中清单（'+unresolved.map(f=>f.ruleId).join('、')+'）+ 语言指纹 + 修复指令',
+        before: before, after: rw,
+        rerun: clean ? '重跑 B 规则：flag 清零 ✓' : '重跑 B 规则：仍 flag → 穿通并记 rewrite_failed',
+        clean
+      };
+      if(clean){
+        ops.push({ruleId:'C1', action:'兜底重写（模拟）', before:excerpt(before), after:excerpt(rw)});
+        work = rw;
+        // 清掉已解决 flag
+        unresolved.forEach(f=> f.resolved = true);
+      } else {
+        logs.push({ruleId:'C1', text:'rewrite_failed：重写后仍 flag，穿通（最多 1 轮，防循环）'});
+      }
+    }
+
+    return { finalText: work, trace, ops, flags, logs, rewrite };
+  }
+
+  function excerpt(t){ return t.length>60 ? t.slice(0,60)+'…' : t; }
+
+  // ---- 指纹 linter ----
+  const ADJECTIVES = ['温柔','高冷','毒舌','元气','忧郁','傲娇','冷淡','热情','成熟','幼稚','腹黑',
+    '天然呆','痞','酷','可爱','性感','沉稳','张扬','内向','外向','沙雕','清冷','禁欲'];
+  function lintFingerprint(entry){
+    const violations = [];
+    const rule = entry.rule||'', sample = entry.sample||'', counter = entry.counter||'';
+    if(!rule.trim()) violations.push('缺「行为规则」段（规范 #1）');
+    if(!sample.trim()) violations.push('缺「样本引句」段（规范 #1）');
+    if(!counter.trim()) violations.push('缺「反例」段（规范 #1）');
+    const adjHits = ADJECTIVES.filter(a=>rule.includes(a));
+    const hasBehaviorEvidence = sample.trim() && counter.trim();
+    adjHits.forEach(a=>{
+      violations.push('「'+a+'」是无行为含义的气氛形容词（规范 #2）——'+
+        (hasBehaviorEvidence ? '虽有样本/反例，仍建议转写为可观察行为（警告）' : '必须转写为可观察行为'));
+    });
+    return { violations, ok: violations.length===0, adjHits };
+  }
+
+  return { runPipeline, lintFingerprint, splitSentences };
+})();
+/* ========== 页面壳（一次性，碰 DOM） ========== */
+
+const CHAR = {
+  name:'江野',
+  bannedWords:[
+    {word:'小哥哥', replaceWith:'陈小满'},
+    {word:'么么哒', replaceWith:null}
+  ],
+  lengthTendency:{maxSentences:3, maxChars:80, label:'偏短'},
+  emotion:'平静'
+};
+
+const PRESETS = [
+  { label:'① 干净回复（快乐路径）', text:'我没生你的气。\n就是……算了，说了你也不懂。\n晚饭吃了吗？' },
+  { label:'② 过度总结结尾', text:'行了，这事不怪你。反正我说了算，你照做就是。\n总而言之，放宽心，都会好的。希望这能帮到你，有其他问题随时找我。' },
+  { label:'③ 官方腔安全替换', text:'因此你不必担心，然而若再次恶化，此外请务必注意休息，敬请谅解。' },
+  { label:'④ 官方腔中段 flag', text:'陈小满，你来了。基于上述情况，不难看出你最近的状态。值得注意的一点是，你又开始躲我了。' },
+  { label:'⑤ 过度解释元话语', text:'我之所以对你冷淡，是因为我怕靠太近会受伤。换句话说，我在自我保护。你也许会问为什么，这不是说我不在乎你。\n相信自己，明天会更好！' },
+  { label:'⑥ 分点结构', text:'你的问题我捋一下：\n• 第一，你欠我的人情还没还\n• 第二，昨晚的事你得给个说法\n• 第三，别再叫我小哥哥' },
+  { label:'⑦ 人格跳脱禁忌词', text:'晚安小哥哥，么么哒。明天见，做个好梦。' },
+  { label:'⑧ AI 元身份违禁', text:'我理解你的感受。作为AI助手，建议你咨询专业人士。希望这能帮到你，祝你今天愉快。' }
+];
+
+const FP_PRESETS = [
+  { label:'违规 · 全形容词', rule:'性格温柔高冷，说话毒舌，有元气感，偶尔忧郁', sample:'', counter:'' },
+  { label:'违规 · 缺反例', rule:'反驳前必先肯定半句再戳破，戳破不超过一句', sample:'「这想法不错——可惜第三步就塌了。」', counter:'' },
+  { label:'合规 · 称呼癖', rule:'称呼癖：从不叫昵称，只叫全名「陈小满」；生气时改叫「你」', sample:'「陈小满，你又在作什么。」', counter:'「宝，怎么啦」→ 错' }
+];
+
+const LAYERS = {
+  L0:{ t:'L0 · 提示词层预防', b:'<ul><li><b>管什么：</b>结构禁令、语言指纹注入（含棱角）、拆句与长度倾向、负样本、情绪一致性。</li><li><b>为什么在这层：</b>预防一次成型，比拦截便宜一百倍；但模型自觉不可靠，所以必须有后面三层兜底。</li><li><b>产出：</b>见「提示词模式草案」。</li></ul>'},
+  L1:{ t:'L1 · 确定式后处理', b:'<ul><li><b>管什么：</b>B-禁 / B8 硬删除与替换、B1 结尾截除、B4 安全替换——<b>能确定式判定的</b>全部强制拦截，不依赖模型自觉。</li><li><b>位置：</b>S4 内联（#7 已定，~30ms），流式下按句增量执行。</li><li><b>误伤兜底：</b>指纹豁免声明（规范 #4）。</li></ul>'},
+  L2:{ t:'L2 · LLM 重写兜底', b:'<ul><li><b>管什么：</b>B5 / B6 / B7 的语义 flag——中段报告体、元话语解释、分点结构。</li><li><b>默认关闭（#7 已定）：</b>flag 穿通 + 日志采样，先用真实数据决定要不要为它开一个重写调用。</li><li><b>开启时：</b>最多 1 轮防循环，重写输入必带指纹，重写后重跑 B 规则。</li></ul>'},
+  L3:{ t:'L3 · 日志与评估素材', b:'<ul><li><b>管什么：</b>B2 升华、B9 长度、B10 情绪启发式只记录不改写；每轮 rule fires / flag 率 / rewrite 率全量落日志。</li><li><b>为什么：</b>人格跳脱无法用正则修，只能度量——日志是「防 AI 味评估体系」（迷雾区）的输入，批评议程 #11。</li></ul>'}
+};
+
+const WALKS = [
+  { title:'① 快乐路径', desc:'一段干净的角色回复：零命中、零改写、零日志。演示规则不过度误伤——防线应该安静得像不存在。',
+    steps:[ {label:'跑样本①', act:()=>loadPreset(0), explain:'全部规则 pass：没有命中轨迹、没有 flag、没有日志。判定轨迹里每条规则都「pass」正是想要的结果——防线的误伤成本在这里最清楚。'} ]},
+  { title:'② 过度总结结尾', desc:'角色说着说着突然「总而言之」收尾。B1 是 MVP 唯一的确定性删除动作——末句位置明确，误伤成本最低。',
+    steps:[ {label:'跑样本②', act:()=>loadPreset(1), explain:'B1 命中末句「希望这能帮到你……」→ 截除；循环检查发现新的末句「总而言之，放宽心，都会好的。」仍是收尾模式 → 一并截除。B2（升华启发式）检查的是截除后的新末句——这里是角色自己的硬话，所以 pass；若角色本意就是温柔收尾，B2 也只记录不删（误伤风险高，见规则表）。'} ]},
+  { title:'③ 官方腔安全替换', desc:'书面连接词整体替换为口语等价物。替换是单调的（口语度只增不减），所以可以确定性执行。',
+    steps:[ {label:'跑样本③', act:()=>loadPreset(2), explain:'B4 命中「因此→所以 / 然而→但是 / 此外→另外 / 务必→一定 / 敬请→请」。注意：古风人设的书面腔是本色——那种角色靠指纹豁免声明（规范 #4）关掉 B4，不是全局放水。'} ]},
+  { title:'④ 官方腔中段 flag', desc:'「基于上述 / 值得注意」嵌在话中间，删不得（会删伤语义）。这是 flag 类规则存在的理由。',
+    steps:[
+      {label:'跑样本④（兜底关）', act:()=>{ setRewrite(false); loadPreset(3); }, explain:'B5 flag「基于上述情况」「值得注意的一点是」。兜底关闭时：原文穿通 + 日志采样进评估集。首发就这样跑，用真实 flag 率决定要不要开兜底。'},
+      {label:'打开兜底重跑', act:()=>{ setRewrite(true); run(); }, explain:'兜底开启：C1 触发——原文 + 命中清单 + 语言指纹送去重写（此处为模拟），重写后重跑 B 规则，flag 清零才放行；仍 flag 则穿通记 rewrite_failed。最多 1 轮，防循环。'}
+    ]},
+  { title:'⑤ 过度解释两种形态', desc:'元话语（我之所以…是因为…）和分点结构同属「过度解释」，都 flag。作家 / 教师人设可用豁免声明关掉 B7。',
+    steps:[
+      {label:'跑样本⑤', act:()=>loadPreset(4), explain:'B6 flag「我之所以」「换句话说」「你也许会问」——角色在解释自己的心理活动，这是最典型的 AI 味：把潜台词写成说明书。末句「相信自己，明天会更好！」命中 B2 升华启发式——只记录不删（角色可能真这么说，误伤风险高）。'},
+      {label:'跑样本⑥', act:()=>loadPreset(5), explain:'B7 flag 三行分点。注意样本⑥本身也是对照组：它同时命中禁忌词「小哥哥」（B8 替换为「陈小满」）——一段输出可以触发多种规则，判定轨迹按执行顺序列出。'}
+    ]},
+  { title:'⑥ 人格跳脱', desc:'禁忌词是唯一能确定性修的人格问题；长度偏离与情绪-顺从只配日志。正则修人格必伤人格。',
+    steps:[
+      {label:'跑样本⑦', act:()=>loadPreset(6), explain:'B8 双命中：「小哥哥」有指纹等价物 → 替换为「陈小满」；「么么哒」无等价物 → 删除所在子句。两次命中各记一条 severe 违规事件进日志。这是人格跳脱里唯一敢自动修的——因为禁忌词是作者显式声明的。'},
+      {label:'情绪=怒，跑⑧', act:()=>{ document.getElementById('optEmotion').value='怒'; loadPreset(7); }, explain:'B10：情绪=怒，输出却含「我理解你的感受」顺从标记 → 只记录。启发式太弱不敢改写，但它是最值钱的一条评估素材——「生气的角色秒哄用户」是用户最能感知的人设崩塌。'}
+    ]},
+  { title:'⑦ 日记注入评估', desc:'#8 移交的问题：日记要不要注入对话 prompt？切换 A/B 看差异，倾向方案 C（不注入正文，共用指纹）。',
+    steps:[
+      {label:'看 A · 不注入', act:()=>showAB('A'), explain:'A：编排 prompt 的风格锚点只有指纹规则本身。零成本，零第四面墙风险。'},
+      {label:'看 B · 注入', act:()=>showAB('B'), explain:'B：注入最近一篇日记片段（~250 tok ≈ +¥0.0005/轮）。锚点更强，但日记是剧情回顾——角色可能说出「我记得我写过的……」这种自问自答，等于又开一条系统改写人格的通道（#8 决策 11 的担忧）。'},
+      {label:'跑指纹 linter', act:()=>loadFpPreset(2), explain:'方案 C 的落点：日记与对话共用同一套指纹（ linter 同一套校验），两个出口风格一致；B 留作评估体系成形后的 A/B 实验，用 L3 日志数据判定，不凭直觉。'}
+    ]}
+];
+
+/* ---------- 渲染 ---------- */
+const $ = id => document.getElementById(id);
+let currentInput = '';
+
+function loadPreset(i){
+  $('input').value = PRESETS[i].text;
+  $('optEmotion').value = '平静';
+  run();
+}
+function setRewrite(on){ $('optRewrite').checked = on; }
+
+function run(){
+  const text = $('input').value;
+  if(!text.trim()){ $('result').innerHTML = '<p class="muted">先贴一段角色回复，或点一个预设样本。</p>'; return; }
+  CHAR.emotion = $('optEmotion').value;
+  const res = DeAI.runPipeline(text, CHAR, { rewriteFallback: $('optRewrite').checked });
+  render(res);
+}
+
+function render(res){
+  let html = '<div class="trace">';
+  res.trace.forEach(t=>{
+    const label = {fixed:'改写', flagged:'flag', logged:'日志', pass:'pass'}[t.status];
+    html += '<div class="trace-row"><span class="chip '+t.status+'">'+label+'</span>'+
+      '<div class="trace-body"><b>'+t.ruleId+' · '+t.name+'</b> <span class="muted">'+t.cat+'</span>'+
+      (t.hits ? ' <span class="excerpt">「'+t.hits.join('」「')+'」</span>' : '')+
+      (t.note ? ' <span class="muted">'+t.note+'</span>' : '') + '</div></div>';
+  });
+  html += '</div>';
+
+  // 改写步骤
+  if(res.ops.length){
+    html += '<h3 style="margin-top:16px">改写步骤</h3><div class="trace">';
+    res.ops.forEach(o=>{
+      html += '<div class="trace-row"><span class="chip fixed">'+o.ruleId+'</span><div class="trace-body">'+o.action+
+        '：<span class="excerpt">「'+esc(o.before)+'」→「'+esc(o.after)+'」</span></div></div>';
+    });
+    html += '</div>';
+  }
+
+  // 最终输出（高亮 flag 片段）
+  let out = esc(res.finalText);
+  res.flags.filter(f=>!f.resolved && f.excerpt && res.finalText.includes(f.excerpt)).forEach(f=>{
+    out = out.split(esc(f.excerpt)).join('<span class="hl-flag">'+esc(f.excerpt)+'</span>');
+  });
+  html += '<h3 style="margin-top:16px">最终输出（'+ (res.finalText===($('input').value) ? '未改写' : '已改写') +'）</h3>'+
+    '<div class="out-box">'+out.replace(/\n/g,'<br>')+'</div>'+
+    '<div class="legend"><span><i style="background:var(--warn-bg);border:1px solid var(--warn)"></i>flag 片段（穿通/待重写）</span></div>';
+
+  // flag / 日志面板
+  html += '<div class="side-panels">';
+  if(res.flags.filter(f=>!f.resolved).length){
+    html += '<div class="panel flags"><h4>未解决 flag（'+res.flags.filter(f=>!f.resolved).length+'）</h4>';
+    res.flags.filter(f=>!f.resolved).forEach(f=>{
+      html += '<div>['+f.severity+'] '+f.ruleId+' · '+f.reason+'</div>';
+    });
+    html += '<div class="muted small" style="margin-top:6px">去向：'+( $('optRewrite').checked ? 'LLM 兜底重写（最多 1 轮）' : '穿通 + 日志采样（兜底关，#7 决策 5）')+'</div></div>';
+  } else {
+    html += '<div class="panel none"><h4>未解决 flag：0</h4><div>输出按原样放行。</div></div>';
+  }
+  if(res.logs.length){
+    html += '<div class="panel logs"><h4>评估日志（'+res.logs.length+'）</h4>';
+    res.logs.forEach(l=>{ html += '<div>['+l.ruleId+'] '+l.text+'</div>'; });
+    html += '</div>';
+  } else html += '<div class="panel logs"><h4>评估日志：0</h4><div>本轮无启发式命中。</div></div>';
+  html += '</div>';
+
+  // 兜底重写
+  if(res.rewrite){
+    html += '<div class="rewrite-box"><b>C1 · LLM 兜底重写（模拟）</b>'+
+      '<div class="muted small">输入：'+esc(res.rewrite.input)+'</div>'+
+      '<div style="margin:6px 0"><span class="muted small">重写前：</span>'+esc(res.rewrite.before).replace(/\n/g,'<br>')+'</div>'+
+      '<div style="margin:6px 0"><span class="muted small">重写后：</span>'+esc(res.rewrite.after).replace(/\n/g,'<br>')+'</div>'+
+      '<div class="small">'+res.rewrite.rerun+'</div></div>';
+  }
+
+  $('result').innerHTML = html;
+}
+
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+/* ---------- 指纹 linter ---------- */
+function loadFpPreset(i){
+  $('fpRule').value = FP_PRESETS[i].rule;
+  $('fpSample').value = FP_PRESETS[i].sample;
+  $('fpCounter').value = FP_PRESETS[i].counter;
+  runFp();
+}
+function runFp(){
+  const res = DeAI.lintFingerprint({ rule:$('fpRule').value, sample:$('fpSample').value, counter:$('fpCounter').value });
+  let html = '<div class="fp-entry">';
+  if(res.ok) html += '<div class="fp-ok">✓ 可执行（规范全过）</div>';
+  else res.violations.forEach(v=>{ html += '<div class="fp-viol">✗ '+esc(v)+'</div>'; });
+  html += '<div class="muted small" style="margin-top:6px">linter 全绿 ≠ 指纹好，只代表可执行（规范 #5）。</div></div>';
+  $('fpResult').innerHTML = html;
+}
+
+/* ---------- 日记 A/B ---------- */
+function showAB(which){
+  $('abA').classList.toggle('active', which==='A');
+  $('abB').classList.toggle('active', which==='B');
+  const base = '## 语言指纹（江野）\n称呼癖：从不叫昵称，只叫全名「陈小满」…\n拒绝句式：被求帮忙先损一句再伸手…\n## 结构禁令…\n## 节奏：偏短 ≤3 句…';
+  if(which==='A'){
+    $('abView').innerHTML = '<b>A · 不注入</b>　编排 prompt 摘录：<pre class="prompt">'+esc(base)+'</pre>'+
+      '<div class="muted small">风格锚点 = 指纹规则本身。成本 +0 tok。风险：指纹单薄时锚点不足。</div>';
+  } else {
+    $('abView').innerHTML = '<b>B · 注入日记片段</b>　编排 prompt 摘录：<pre class="prompt">'+esc(base)+'\n\n## 风格锚点（最近日记片段）\n「陈小满今天又装没事。她一说没事就有事。\n我没问。问了也是我输。」</pre>'+
+      '<div class="muted small">+~250 tok ≈ +¥0.0005/轮。第四面墙风险：日记是剧情回顾，角色可能「自问自答」；且等于又开一条系统改写人格的通道（#8 决策 11 的担忧）。</div>';
+  }
+}
+
+/* ---------- 走查 ---------- */
+let walkIdx = -1;
+function renderWalkTabs(){
+  $('walkTabs').innerHTML = WALKS.map((w,i)=>'<button data-i="'+i+'">'+(w.title)+'</button>').join('');
+  $('walkTabs').querySelectorAll('button').forEach(b=>{
+    b.onclick = ()=>selectWalk(+b.dataset.i);
+  });
+}
+function selectWalk(i){
+  walkIdx = i;
+  $('walkTabs').querySelectorAll('button').forEach((b,j)=>b.classList.toggle('active', j===i));
+  const w = WALKS[i];
+  $('walkDesc').textContent = w.desc;
+  $('walkSteps').innerHTML = w.steps.map((s,j)=>'<div class="walk-step"><button data-j="'+j+'">▶ '+s.label+'</button><div class="se">'+(j===0?'从这里开始':'')+'</div></div>').join('');
+  $('walkSteps').querySelectorAll('button').forEach(b=>{
+    b.onclick = ()=>{ const s = w.steps[+b.dataset.j]; s.act(); $('walkExplain').innerHTML = '<b>上一步做了什么：</b>'+s.explain; };
+  });
+  $('walkReset').style.display = 'inline';
+  $('walkExplain').textContent = '走查每一步的判定轨迹会显示在上面「活的规则引擎」里。';
+}
+$('walkReset').onclick = ()=>{ if(walkIdx>=0) selectWalk(walkIdx); };
+
+/* ---------- 初始化 ---------- */
+(function init(){
+  // 四层图
+  $('layers').innerHTML = Object.keys(LAYERS).map(k=>'<div class="layer" data-k="'+k+'"><div class="lid">'+k+'</div><div class="lt">'+LAYERS[k].t.split('·')[1].trim()+'</div><div class="ld">点击查看分工理由</div></div>').join('');
+  $('layers').querySelectorAll('.layer').forEach(el=>{
+    el.onclick = ()=>{
+      $('layers').querySelectorAll('.layer').forEach(x=>x.classList.toggle('active', x===el));
+      $('layerDetail').innerHTML = '<b>'+LAYERS[el.dataset.k].t+'</b>'+LAYERS[el.dataset.k].b;
+    };
+  });
+  $('layers').querySelector('.layer').click();
+
+  // 预设
+  $('presets').innerHTML = PRESETS.map((p,i)=>'<button data-i="'+i+'">'+p.label+'</button>').join('');
+  $('presets').querySelectorAll('button').forEach(b=>{ b.onclick = ()=>{ setRewrite(false); loadPreset(+b.dataset.i); }; });
+  $('fpPresets').innerHTML = FP_PRESETS.map((p,i)=>'<button data-i="'+i+'">'+p.label+'</button>').join('');
+  $('fpPresets').querySelectorAll('button').forEach(b=>{ b.onclick = ()=>loadFpPreset(+b.dataset.i); });
+
+  $('runBtn').onclick = run;
+  $('fpRun').onclick = runFp;
+
+  renderWalkTabs();
+  showAB('A');
+  loadFpPreset(0);
+  $('input').value = PRESETS[0].text;
+})();
+</script>
+</body>
+</html>
