@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>原型：三层记忆系统设计 · blur</title>
+<style>
+  :root {
+    --accent: #4f46e5;
+    --green: #16a34a; --green-bg: #dcfce7;
+    --blue: #2563eb;  --blue-bg: #dbeafe;
+    --purple: #7c3aed;--purple-bg: #ede9fe;
+    --amber: #d97706; --amber-bg: #fef3c7;
+    --red: #dc2626;   --red-bg: #fee2e2;
+    --ink: #1f2937; --muted: #6b7280;
+    --line: #e5e7eb; --bg: #f8fafc;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+         line-height: 1.6; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 32px 24px 96px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 40px 0 12px; }
+  .proto-tag { display: inline-block; background: var(--amber-bg); color: var(--amber);
+               border: 1px solid var(--amber); border-radius: 999px;
+               font-size: 12px; padding: 2px 10px; margin-bottom: 16px; }
+  .question { background: #fff; border: 1px solid var(--line); border-radius: 12px;
+              padding: 16px 20px; margin-top: 12px; }
+  .question p { margin: 6px 0; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .locked { background: var(--green-bg); border: 1px solid var(--green); border-radius: 12px;
+            padding: 14px 18px; margin-top: 14px; font-size: 13px; }
+  .locked b { color: var(--green); }
+
+  /* 三层总览图 */
+  .layers { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .lane-label { font-size: 12px; color: var(--muted); margin: 14px 0 4px; letter-spacing: .05em; }
+  .layer-row { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; }
+  .layer { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px;
+           background: #fff; cursor: pointer; min-width: 150px; flex: 1;
+           transition: border-color .15s, transform .15s; }
+  .layer:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .layer.active { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(79,70,229,.15); }
+  .layer .name { font-weight: 600; font-size: 14px; }
+  .layer .meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .badge { display: inline-block; font-size: 11px; border-radius: 999px; padding: 1px 8px; margin-right: 4px; }
+  .b-perm { background: var(--green-bg);  color: var(--green); }
+  .b-long { background: var(--blue-bg);   color: var(--blue); }
+  .b-short{ background: var(--purple-bg); color: var(--purple); }
+  .b-side { background: var(--amber-bg);  color: var(--amber); }
+  .b-lock { background: var(--bg);        color: var(--muted); }
+  .b-warn { background: var(--red-bg);    color: var(--red); }
+  .layer-detail { background: #fff; border: 1px solid var(--line); border-radius: 10px;
+                  padding: 14px 18px; margin-top: 10px; font-size: 14px; }
+  .layer-detail h3 { margin: 0 0 6px; font-size: 15px; }
+  .layer-detail ul { margin: 6px 0; padding-left: 20px; }
+
+  /* 状态与操作 */
+  .sim { display: grid; grid-template-columns: 1fr 340px; gap: 20px; margin-top: 12px; }
+  @media (max-width: 900px) { .sim { grid-template-columns: 1fr; } }
+  .panel { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+  .panel h3 { margin: 0 0 8px; font-size: 14px; }
+  .kv { display: flex; justify-content: space-between; font-size: 13px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
+  .kv:last-child { border-bottom: none; }
+  .kv .v { font-weight: 600; }
+  .pin-zone { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 13px; }
+  .pin-zone .zhead { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .pin-zone .zbody { margin-top: 4px; white-space: pre-wrap; word-break: break-all; max-height: 88px; overflow: auto; }
+  .pin-zone.dirty { border-color: var(--amber); background: var(--amber-bg); }
+  .ev-list { max-height: 240px; overflow: auto; font-size: 13px; }
+  .ev { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+  .ev:last-child { border-bottom: none; }
+  .ev .sum { flex: 1; }
+  .ev .imp { color: var(--amber); font-size: 12px; white-space: nowrap; }
+  .ev .score { color: var(--accent); font-size: 12px; white-space: nowrap; }
+  .ev.dead { opacity: .45; }
+  .ev.dead .sum { text-decoration: line-through; }
+  .t-fact { background: var(--blue-bg); color: var(--blue); }
+  .t-preference { background: var(--green-bg); color: var(--green); }
+  .t-event { background: var(--purple-bg); color: var(--purple); }
+  .t-relationship { background: var(--amber-bg); color: var(--amber); }
+  .t-commitment { background: var(--red-bg); color: var(--red); }
+  .t-correction { background: var(--red-bg); color: var(--red); }
+
+  .ops { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; align-self: start; }
+  .ops h3 { margin: 0 0 8px; font-size: 14px; }
+  .op-group { margin-bottom: 14px; }
+  .op-group .glabel { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .op-group button { display: block; width: 100%; text-align: left; margin: 4px 0;
+                     border: 1px solid var(--line); background: #fff; border-radius: 8px;
+                     padding: 6px 10px; font-size: 13px; cursor: pointer; }
+  .op-group button:hover { border-color: var(--accent); }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg button { border: 1px solid var(--line); background: #fff; border-radius: 8px;
+                padding: 4px 10px; font-size: 13px; cursor: pointer; }
+  .seg button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  /* 判定轨迹与注入面板 */
+  .trace { font-size: 13px; }
+  .trace .tstep { display: flex; gap: 8px; padding: 4px 0; align-items: baseline; }
+  .mark-ok { color: var(--green); font-weight: 700; }
+  .mark-skip { color: var(--muted); font-weight: 700; }
+  .mark-warn { color: var(--amber); font-weight: 700; }
+  .ctx-rows { font-size: 13px; }
+  .ctx-row { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
+  .ctx-row .cname { width: 150px; flex-shrink: 0; color: var(--ink); }
+  .ctx-row .ctrack { flex: 1; height: 14px; background: var(--bg); border-radius: 4px; position: relative; }
+  .ctx-row .cbar { position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: 3px; background: var(--accent); }
+  .ctx-row .cbar.dropped { background: var(--red); opacity: .55; }
+  .ctx-row .ctok { width: 110px; text-align: right; color: var(--muted); font-size: 12px; flex-shrink: 0; }
+  .ctx-note { font-size: 12px; color: var(--red); margin-top: 6px; }
+  .ctx-ok { font-size: 12px; color: var(--green); margin-top: 6px; }
+
+  /* 走查 */
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .tabs button { border: 1px solid var(--line); background: #fff; border-radius: 999px;
+                 padding: 6px 14px; font-size: 13px; cursor: pointer; }
+  .tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .walk { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+  .walk .desc { font-size: 14px; margin-bottom: 12px; }
+  .steps { display: flex; flex-direction: column; gap: 8px; }
+  .step-btn { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line);
+              background: #fff; border-radius: 10px; padding: 10px 14px; font-size: 14px;
+              cursor: pointer; text-align: left; }
+  .step-btn:disabled { cursor: default; }
+  .step-btn.done { border-color: var(--green); background: var(--green-bg); }
+  .step-btn.next { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(79,70,229,.15); }
+  .step-num { width: 22px; height: 22px; border-radius: 50%; background: var(--bg);
+              display: inline-flex; align-items: center; justify-content: center;
+              font-size: 12px; flex-shrink: 0; }
+  .walk-reset { margin-top: 10px; font-size: 13px; color: var(--accent); background: none;
+                border: none; cursor: pointer; padding: 0; }
+
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { border: 1px solid var(--line); padding: 7px 9px; text-align: left; vertical-align: top; }
+  th { background: var(--bg); font-size: 12px; }
+
+  .flow { counter-reset: f; font-size: 14px; }
+  .flow li { margin: 8px 0; }
+
+  /* 批评议程 */
+  .agenda { display: grid; gap: 10px; margin-top: 12px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; }
+  .card .q { font-weight: 600; font-size: 14px; }
+  .card .lean { font-size: 13px; margin-top: 4px; }
+  .card .lean b { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <span class="proto-tag">原型 · 一次性 · 分支 prototype/memory-system · 不合并 main</span>
+  <h1>三层记忆系统 · 设计草案</h1>
+  <p class="muted">对应 issue #8「原型：三层记忆系统设计」（父地图 #1）</p>
+
+  <div class="question">
+    <p><b>本原型要回答的问题：</b>记忆系统三层——角色档案（永久，人格锚点）/ 长期记忆（关键事件与关系变化）/ 短期记忆（近期上下文）——的存储 schema 长什么样；「有意义的记忆事件」由系统自主判定的机制（抽取时机、判定标准、去重与合并）；检索排序策略；每轮上下文窗口的 token 预算分配。</p>
+    <p><b>怎么用：</b>先看三层总览图（点每层看细节）；中间是活的记忆状态 + 自由操作，随便按；七个走查演示关键场景（写入、去重、合并、溢出、记忆边界）；最后「schema 草案 + 批评议程」是要你拍板的部分。</p>
+    <p class="muted">口径说明：小模型调用与成本沿用 #7 已定（S6 = GLM-5.3-Flash 异步、约 40% 轮产生写入、重试 ≤3、S6 摊销 ~¥0.006/轮）；token 换算「1 字 ≈ 0.67 tok」为估算值，待实测校准（已登记 #13）。</p>
+  </div>
+
+  <div class="locked">
+    <b>前置已定（来自 #6 / #7，不在本原型的批评范围内）：</b>
+    角色档案 = 创建后不可变快照；PinnedMemory 角色级、2000 字符上限、每轮必注入、跨会话共享（其写入方归本 ticket）；日记 = UI 回顾（是否注入归本 ticket）；会话只拥有上下文；升版迁移的记忆边界归本 ticket。S2 检索为确定式组装（向量检索 / LLM 重排的取舍归本 ticket）；S6 记忆写入 = 小模型异步；情绪状态 = 确定式同步字段，不是记忆。
+  </div>
+
+  <h2>三层总览图</h2>
+  <div class="layers">
+    <div class="lane-label">L1 · 永久层</div>
+    <div class="layer-row">
+      <div class="layer" data-layer="profile"><span class="badge b-perm">永久 · 不可变</span><div class="name">角色档案（人格锚点）</div><div class="meta">由角色卡初始化的快照 · 运行期不变</div></div>
+    </div>
+    <div class="lane-label">L2 · 长期记忆（按档案分区，跨会话共享）</div>
+    <div class="layer-row">
+      <div class="layer" data-layer="pinned"><span class="badge b-long">每轮注入</span><div class="name">置顶记忆 PinnedMemory</div><div class="meta">用户手写区 + 系统整理区 · ≤2000 字</div></div>
+      <div class="layer" data-layer="events"><span class="badge b-long">打分检索</span><div class="name">记忆事件日志 MemoryEvent</div><div class="meta">结构化短事件 · 活跃上限 200</div></div>
+      <div class="layer" data-layer="diary"><span class="badge b-lock">不注入</span><div class="name">角色日记 DiaryEntry</div><div class="meta">UI 回顾 · MVP 不进提示词</div></div>
+    </div>
+    <div class="lane-label">L3 · 短期记忆（会话级）</div>
+    <div class="layer-row">
+      <div class="layer" data-layer="session"><span class="badge b-short">会话级</span><div class="name">会话窗口 + 滚动摘要</div><div class="meta">最近 20 条原文 + ≤500 字摘要</div></div>
+      <div class="layer" data-layer="emotion"><span class="badge b-side">非记忆 · 边界</span><div class="name">情绪状态 EmotionState</div><div class="meta">确定式同步字段 · 进下轮 prompt</div></div>
+    </div>
+    <div class="layer-detail" id="layerDetail">
+      <h3>点上方任一层查看细节</h3>
+      <p class="muted">每层卡片写了：存什么、谁写、注入策略、为什么这么分层。</p>
+    </div>
+  </div>
+
+  <h2>活的记忆状态 · 自由操作</h2>
+  <div class="sim">
+    <div>
+      <div class="panel">
+        <h3>L1 · 角色档案 <span class="badge b-perm">不可变</span></h3>
+        <div class="kv"><span>档案</span><span class="v" id="stProfile">—</span></div>
+        <div class="kv"><span>来源角色卡</span><span class="v" id="stCard">—</span></div>
+      </div>
+      <div class="panel">
+        <h3>L2 · 置顶记忆（合计 ≤2000 字 · 每轮注入）</h3>
+        <div class="pin-zone" id="pinUser">
+          <div class="zhead"><span>用户手写区（系统永不改写）</span><span id="pinUserChars">0 字</span></div>
+          <div class="zbody" id="pinUserBody">（空）</div>
+        </div>
+        <div class="pin-zone" id="pinSystem">
+          <div class="zhead"><span>系统整理区（合并作业维护）</span><span id="pinSystemChars">0 字</span></div>
+          <div class="zbody" id="pinSystemBody">（空）</div>
+        </div>
+        <div class="muted" id="pinWarn"></div>
+      </div>
+      <div class="panel">
+        <h3>L2 · 记忆事件日志 <span id="evCount" class="muted"></span></h3>
+        <div class="ev-list" id="evList"></div>
+      </div>
+      <div class="panel">
+        <h3>L2 · 角色日记 <span class="badge b-lock">不注入</span></h3>
+        <div class="kv"><span>条目数</span><span class="v" id="diaryCount">0</span></div>
+        <div class="muted" id="diaryLast">尚无日记</div>
+      </div>
+      <div class="panel">
+        <h3>L3 · 短期记忆 <span id="sessId" class="muted"></span></h3>
+        <div class="kv"><span>窗口原文</span><span class="v" id="winCount">0 / 20 条</span></div>
+        <div class="kv"><span>滚动摘要</span><span class="v" id="sumChars">0 / 500 字</span></div>
+        <div class="kv"><span>情绪状态（非记忆·同步）</span><span class="v" id="emoState">中性</span></div>
+      </div>
+      <div class="panel">
+        <h3>判定统计</h3>
+        <div class="kv"><span>预过滤放行（调小模型）</span><span class="v" id="cPass">0</span></div>
+        <div class="kv"><span>预过滤拦截（省一次调用）</span><span class="v" id="cSkip">0</span></div>
+        <div class="kv"><span>写入事件</span><span class="v" id="cWrite">0</span></div>
+        <div class="kv"><span>判重丢弃 / 判不写</span><span class="v" id="cDup">0 / 0</span></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="ops">
+        <h3>自由操作</h3>
+        <div class="op-group">
+          <div class="glabel">发送用户消息（每轮都会跑一遍写入判定）</div>
+          <button data-act="send" data-p="P1">「我最近迷上了手冲咖啡…」（偏好披露）</button>
+          <button data-act="send" data-p="P2">「我超爱手冲咖啡！」（重复）</button>
+          <button data-act="send" data-p="P3">「其实我改喝挂耳了」（更正）</button>
+          <button data-act="send" data-p="P4">「今天加班到十点，累死了」（短暂情绪）</button>
+          <button data-act="send" data-p="P5">「下周三我生日，你陪我聊」（承诺）</button>
+          <button data-act="send" data-p="P6">「以后你叫我小周」（关系变化）</button>
+          <button data-act="send" data-p="P7">「嗯嗯，今天天气不错」（寒暄）</button>
+          <button data-act="send" data-p="P8">「（OOC：下一句写长点）」（元指令）</button>
+        </div>
+        <div class="op-group">
+          <div class="glabel">记忆操作</div>
+          <button data-act="pin-short">用户手写置顶（示例 ~300 字）</button>
+          <button data-act="pin-long">用户手写置顶（长文 ~1500 字，触发注入截断）</button>
+          <button data-act="consolidate">跑合并作业（闲时批量）</button>
+          <button data-act="diary">写日记（闲时批量 · 不注入）</button>
+        </div>
+        <div class="op-group">
+          <div class="glabel">会话与档案</div>
+          <button data-act="ff">快进 24 条闲聊（演示窗口滑动）</button>
+          <button data-act="newsession">开新会话（短期重置）</button>
+          <button data-act="newprofile">用新版卡创建新档案 v2</button>
+          <button data-act="switchprofile">切回档案 v1</button>
+          <button data-act="reset">↺ 重置全部</button>
+        </div>
+        <div class="op-group">
+          <div class="glabel">注入参数</div>
+          <div style="margin-bottom:8px">
+            <div class="glabel">总预算（tok）</div>
+            <div class="seg" id="kBudget">
+              <button data-v="6000">6K</button><button data-v="10000">10K</button><button data-v="16000">16K</button>
+            </div>
+          </div>
+          <div>
+            <div class="glabel">世界书命中条数</div>
+            <div class="seg" id="kLore">
+              <button data-v="0">0</button><button data-v="2">2</button><button data-v="5">5</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sim" style="margin-top:0">
+    <div class="panel">
+      <h3>本轮写入判定（S6 · 异步小模型，逐轮轨迹）</h3>
+      <div class="trace" id="tracePanel"><span class="muted">还没有发过消息。点任意「发送用户消息」看判定轨迹。</span></div>
+    </div>
+    <div class="panel">
+      <h3>本轮注入上下文（S2 · 确定式组装，按预算分配）</h3>
+      <div class="ctx-rows" id="ctxPanel"><span class="muted">还没有发过消息。</span></div>
+      <div id="ctxNote"></div>
+    </div>
+  </div>
+
+  <h2>走查 · 七个关键场景</h2>
+  <div class="tabs" id="walkTabs"></div>
+  <div class="walk">
+    <div class="desc" id="walkDesc">点上方任一走查开始。</div>
+    <div class="steps" id="walkSteps"></div>
+    <button class="walk-reset" id="walkReset">↺ 重置本走查</button>
+  </div>
+
+  <h2>Schema 草案（供批评，非最终设计）</h2>
+  <h3 style="font-size:14px;margin:8px 0">PinnedMemory · 角色级 · 每轮注入（沿用 #6，细化写入方）</h3>
+  <table>
+    <tr><th>字段</th><th>类型 / 约束</th><th>说明</th></tr>
+    <tr><td>userId / profileId</td><td>uuid · 必填</td><td>按<b>档案</b>分区：升版新建档案后，旧置顶不迁移（决策 9）</td></tr>
+    <tr><td>userSection</td><td>string</td><td><b>用户手写区</b>：系统永不改写；用户在 UI 直接编辑</td></tr>
+    <tr><td>systemSection</td><td>string</td><td><b>系统整理区</b>：合并作业写入，改动标记「待确认」，可撤销</td></tr>
+    <tr><td>charLimit</td><td>2000（两区合计）</td><td>存储上限；<b>注入软上限 ≈800 tok（≈1200 字）</b>，超出按最近编辑优先截断并提示用户精简</td></tr>
+    <tr><td>updatedAt / systemUpdatedAt</td><td>timestamp</td><td>两区各自计时，「最近编辑优先」截断按此排序</td></tr>
+  </table>
+
+  <h3 style="font-size:14px;margin:16px 0 8px">MemoryEvent · 档案级 · 打分检索候选</h3>
+  <table>
+    <tr><th>字段</th><th>类型 / 约束</th><th>说明</th></tr>
+    <tr><td>id / userId / profileId / sessionId</td><td>uuid · 必填</td><td>归属档案分区；sessionId 记录来源会话，便于回溯</td></tr>
+    <tr><td>type</td><td>enum</td><td>fact 事实 / preference 偏好 / event 事件 / relationship 关系变化 / commitment 承诺约定 / correction 更正。关系变化是<b>文本事件</b>，不是数值等级（维持地图 Out of scope）</td></tr>
+    <tr><td>summary</td><td>string ≤60 字</td><td>抽取模型产出的一句话摘要，注入的就是它</td></tr>
+    <tr><td>importance</td><td>1–5</td><td>抽取模型打分；检索权重 w=0.40</td></tr>
+    <tr><td>status</td><td>active / superseded / archived</td><td>superseded = 被更正事件取代（软删，保留历史）；archived = 超出活跃上限归档</td></tr>
+    <tr><td>supersedes</td><td>eventId · 可选</td><td>更正类事件指向它取代的旧事件</td></tr>
+    <tr><td>sourceMessageIds</td><td>string[]</td><td>判定依据的消息，供 UI「为什么记得这个」解释</td></tr>
+    <tr><td>consolidatedAt</td><td>timestamp · 可选</td><td>已被合并进置顶系统区的标记</td></tr>
+    <tr><td>活跃上限</td><td>200 / 档案</td><td>超出归档「低分 × 最旧」事件（软删保留）；上限是防膨胀保险丝，合并作业才是常态缩减</td></tr>
+  </table>
+
+  <h3 style="font-size:14px;margin:16px 0 8px">SessionMemory · 会话级（短期记忆）</h3>
+  <table>
+    <tr><th>字段</th><th>类型 / 约束</th><th>说明</th></tr>
+    <tr><td>window</td><td>最近 20 条原文</td><td>逐字注入；窗口条数是本 ticket 的默认值，可调</td></tr>
+    <tr><td>rollingSummary</td><td>string ≤500 字</td><td>窗口滑出 ≥8 条时异步追加（GLM-5.3-Flash，闲时）；覆盖更早的本会话内容</td></tr>
+    <tr><td>summaryUpToMessageId</td><td>string</td><td>摘要覆盖到哪儿，防重复摘要</td></tr>
+    <tr><td>跨会话</td><td>—</td><td>跨会话聊天摘要<b>首发不做</b>（维持 #6）；新会话靠置顶 + 事件续上（走查⑦）</td></tr>
+  </table>
+
+  <h3 style="font-size:14px;margin:16px 0 8px">DiaryEntry · 档案级（沿用 #6，维持不注入）</h3>
+  <table>
+    <tr><th>字段</th><th>类型 / 约束</th><th>说明</th></tr>
+    <tr><td>userId / profileId / date / author / content</td><td>—</td><td>按「档案 + 日期」存；闲时作业生成；<b>MVP 只进 UI 回顾，不进提示词</b>；是否注入移交防 AI 味评估（#9）成形后再定（决策 11）</td></tr>
+  </table>
+  <p class="muted" style="margin-top:10px">边界说明：<b>情绪状态 EmotionState 不是记忆</b>——它是确定式同步更新的会话级字段（#7 已定），进下轮 prompt，不走任何写入判定；本原型只为分层完整把它画在图里。</p>
+
+  <h2>写入流程（S6 细化 · 「有意义的记忆事件」自主判定）</h2>
+  <ol class="flow">
+    <li><b>预过滤（确定式，零调用）</b>：信号词表（披露 / 偏好 / 计划约定 / 更正 / 称呼关系类）+ 长度门槛 + OOC 排除。目标：把进入抽取的轮压到约 40%（对齐 #7 的摊销口径）。寒暄、纯表情、短附和直接拦下，不花一分钱。</li>
+    <li><b>抽取（GLM-5.3-Flash · JSON · 异步）</b>：输入最近若干条消息 + 同档案活跃事件摘要候选；输出 <code>{ has_event, type, summary≤60字, importance 1–5, is_correction }</code>。排除清单写死在提示词里：寒暄、短暂情绪（「今天好累」）、已存重复信息、OOC 元指令。</li>
+    <li><b>去重判定（同一次抽取调用内）</b>：对 top-3 关键词相似的活跃事件判 <code>new / duplicate / supersedes(id)</code>。duplicate → 不写入；supersedes → 写入更正事件并把旧事件软删（superseded，保留历史）。「其实我不吃辣了」这类更正走这里。</li>
+    <li><b>写入</b>：append MemoryEvent。失败 → 重试队列，最多 3 轮后丢弃（#7 已定），绝不影响对话。</li>
+    <li><b>合并作业（闲时批量，DeepSeek 半价窗口）</b>：触发 = 未合并事件 ≥20 或距上次 7 天。把高重要度未合并事件浓缩进 PinnedMemory 系统区（受字符预算约束），二次去重，标记 consolidatedAt；系统区改动标记「待确认」，用户可撤销。</li>
+    <li><b>日记作业（闲时）</b>：按「档案 + 日期」 recap 生成 DiaryEntry；MVP 不注入。</li>
+    <li><b>滚动摘要（短期层）</b>：窗口每滑出 ≥8 条，异步把滑出部分追加进 rollingSummary（≤500 字），GLM-5.3-Flash 闲时。</li>
+  </ol>
+  <p class="muted">成本口径：与 #7 一致——抽取调用 ≈ 5.5K 入 + 400 出 × 约 40% 轮，S6 摊销 ≈ ¥0.006/轮；合并 / 日记 / 摘要作业排闲时半价窗口，单档案单日可忽略。</p>
+
+  <h2>检索排序（S2 细化 · 确定式）</h2>
+  <div class="panel">
+    <h3>打分公式（活跃事件取 Top-8 或事件预算 400 tok 用尽）</h3>
+    <p style="font-size:14px;margin:6px 0"><code>score = 0.40 × (importance/5) + 0.35 × 近因衰减 + 0.25 × 关键词命中</code></p>
+    <ul style="font-size:13px;margin:6px 0;padding-left:20px">
+      <li>近因衰减 = max(0, 1 − 距今/30 天)，线性；</li>
+      <li>关键词命中 = S1 关键词 + 当前消息子串重叠率；<b>中文不做整词匹配</b>（#2 研究结论：整词匹配对中文有害）；</li>
+      <li>MVP 不做向量检索 / LLM 重排；再评触发条件 = 活跃事件 &gt;200/档案，或「你不记得了」类纠正反馈率高（决策 7）。</li>
+    </ul>
+    <h3>注入组装顺序（固定优先级）</h3>
+    <p style="font-size:13px;margin:6px 0">系统提示 → 档案核心字段 → 身份卡副本 → 情绪状态 → 置顶记忆 → 事件 Top-8 → 世界书命中 → 会话滚动摘要 → 会话窗口原文 → 当前消息 + 回复指令</p>
+    <h3>溢出丢弃顺序（预算不够时，从低到高牺牲）</h3>
+    <p style="font-size:13px;margin:6px 0">低分事件（逐个放弃）→ 世界书命中（截断）→ 会话窗口（收缩，下限 8 条）→ 滚动摘要（截断）→ <b>到此为止</b>。置顶记忆 / 档案 / 身份卡 / 当前消息<b>永不丢弃</b>；置顶超软上限时截断并提示，不是静默丢。</p>
+  </div>
+
+  <h2>批评议程 · 十一条草案（每条附我的倾向）</h2>
+  <div class="agenda">
+    <div class="card"><div class="q">1. 长期记忆 = 结构化 MemoryEvent 日志 + PinnedMemory 双层：日志做检索候选，置顶做每轮注入的浓缩层。</div><div class="lean"><b>倾向：同意。</b>单一滚动长摘要不可检索、不可更正；纯日志又没法每轮全量注入。两层各司其职。</div></div>
+    <div class="card"><div class="q">2. PinnedMemory 拆「用户手写区 + 系统整理区」：系统只写系统区，改动标记待确认、可撤销。</div><div class="lean"><b>倾向：同意。</b>防止系统重写用户心声，同时保住自动浓缩的价值。代价：用户要知道两区存在——UI 上系统区默认折叠。</div></div>
+    <div class="card"><div class="q">3. 判定时机 = 每轮异步（对齐 #7 S6），确定式预过滤把关（目标约 40% 轮进抽取），不做「攒 N 轮再批量判定」。</div><div class="lean"><b>倾向：同意。</b>「下周三生日」这类时效事件，攒批判定会错过当晚的回复；每轮异步 + 预过滤刚好对齐已定成本口径。</div></div>
+    <div class="card"><div class="q">4. 判定标准 = 六类（事实 / 偏好 / 事件 / 关系变化 / 承诺约定 / 更正）+ 排除清单（寒暄、短暂情绪、已存重复、OOC 元指令）。</div><div class="lean"><b>倾向：同意。</b>关系变化是文本事件，不是数值等级——维持地图 Out of scope 不建关系等级。走查③④演示排除项。</div></div>
+    <div class="card"><div class="q">5. 去重合并 = 写入时即时查重（top-3 相似 + 模型判 new / duplicate / supersedes）+ 闲时合并作业二次去重；supersede 软删保留历史。</div><div class="lean"><b>倾向：同意。</b>「更正」必须取代旧记忆，否则角色会同时记住「吃辣」和「不吃辣」。走查③演示。</div></div>
+    <div class="card"><div class="q">6. 事件活跃上限 200 / 档案，超出归档低分最旧事件（软删保留）。</div><div class="lean"><b>倾向：200。</b>合并作业是常态缩减，上限只是防膨胀保险丝；重度用户一年量级约 300–500 事件，200 活跃 + 归档够用。</div></div>
+    <div class="card"><div class="q">7. 检索打分 = 0.40 重要度 + 0.35 近因 + 0.25 关键词，Top-8；MVP 不做向量检索 / LLM 重排，再评触发条件 = 活跃事件 &gt;200 或「你不记得了」纠正率高。</div><div class="lean"><b>倾向：同意</b>（落实 #7 移交本 ticket 的取舍）。中文关键词按子串 / 分词重叠，不做整词匹配（#2 结论）。</div></div>
+    <div class="card"><div class="q">8. 短期记忆 = 窗口 20 条原文 + 滚动摘要 ≤500 字；跨会话聊天摘要首发不做，新会话靠置顶 + 事件续上。</div><div class="lean"><b>倾向：同意</b>（维持 #6）。20 条是默认值不是信仰值，走查①演示窗口滑动手感。</div></div>
+    <div class="card"><div class="q">9. 升版记忆边界：记忆按 profileId 归属，新档案不迁移，旧档案记忆封存可读。</div><div class="lean"><b>倾向：同意</b>（落实 #6 决策 1 的移交）。代价：升版后「角色忘了我们」——靠首发不做自动升版 + 创建新档案时明示记忆边界缓解。走查⑦演示。</div></div>
+    <div class="card"><div class="q">10. Token 预算默认表（6K 档）+ 溢出丢弃顺序：低分事件 → 世界书 → 窗口（下限 8 条）→ 摘要；置顶 / 档案 / 身份 / 当前消息永不丢，置顶超软上限截断并提示。</div><div class="lean"><b>倾向：同意。</b>丢弃顺序就是注入组装优先级的反面，一条规则两处生效，好实现也好解释。走查⑥演示。</div></div>
+    <div class="card"><div class="q">11. 角色日记 MVP 维持不注入（UI 回顾 + 关系奖励素材），注入问题移交防 AI 味评估（#9）成形后再定。</div><div class="lean"><b>倾向：同意</b>（落实 #6 决策 4 的移交）。日记若注入，等于又开一条系统改写人格的通道，等评估体系兜底再说。</div></div>
+  </div>
+
+  <p class="muted" style="margin-top:32px">原型 v1 · 2026-12-01 · 看完请回 issue #8 批评：「哪条不对 / 哪里不该这样」。</p>
+</div>
+<script>
+"use strict";
+
+/* ========== 纯逻辑模块（可移植，不碰 DOM） ========== */
+
+const CHARS_PER_TOKEN = 1.5;        // 估算：1 字 ≈ 0.67 tok，待实测校准（#13）
+const MSG_TOK = 100;                // 估算：会话消息平均 100 tok（含角色长回复）
+const WINDOW_SIZE = 20;             // 会话窗口原文条数
+const WINDOW_MIN = 8;               // 溢出收缩下限
+const SUMMARY_CHAR_LIMIT = 500;     // 滚动摘要上限（字）
+const PIN_CHAR_LIMIT = 2000;        // 置顶记忆存储上限（两区合计，字）
+const PIN_INJECT_SOFTCAP_TOK = 800; // 置顶注入软上限（tok）
+const EVENT_ACTIVE_CAP = 200;       // 活跃事件上限 / 档案
+const EVENT_TOP_K = 8;              // 检索注入条数
+const EVENT_TOK = 40;               // 每事件注入约 40 tok（摘要 + 元信息）
+const LORE_TOK = 100;               // 每条世界书命中约 100 tok
+const FIXED_TOK = { system:800, profile:1200, persona:200, emotion:60, current:250 };
+
+const EVENT_TYPES = {
+  fact:'事实', preference:'偏好', event:'事件',
+  relationship:'关系变化', commitment:'承诺约定', correction:'更正'
+};
+
+function tok(chars){ return Math.round(chars / CHARS_PER_TOKEN); }
+function recencyDecay(days){ return Math.max(0, 1 - days / 30); }
+function keywordHit(summary, keywords){
+  if (!keywords.length) return 0;
+  let hit = 0;
+  keywords.forEach(k => { if (summary.indexOf(k) >= 0) hit++; });
+  return hit / keywords.length;
+}
+function scoreEvent(e, keywords, day){
+  return 0.40 * (e.importance / 5)
+       + 0.35 * recencyDecay(day - e.day)
+       + 0.25 * keywordHit(e.summary, keywords);
+}
+
+function createState(){
+  return {
+    day: 1,
+    profileVersion: 1,
+    profiles: { 1: { pinned:{ user:'', userDay:0, system:'', systemDay:0, dirty:false },
+                     events:[], diary:[] } },
+    session: { id:1, messages:[], summary:'', summaryChars:0 },
+    emotion: '中性',
+    lastKeywords: [],
+    counters: { pass:0, skip:0, write:0, dup:0, noevent:0 },
+    seq: 0,
+  };
+}
+function curProfile(s){ return s.profiles[s.profileVersion]; }
+function findEvent(prof, summary){
+  return prof.events.find(e => e.status === 'active' && e.summary === summary);
+}
+
+/* 预设消息：模拟 S1 关键词提取 + S6 抽取结果（真实系统里这是 GLM-5.3-Flash 的 JSON 输出） */
+const PRESETS = {
+  P1: { text:'我最近迷上了手冲咖啡，每天早上都要冲一杯。', keywords:['咖啡','手冲'], prefilter:true,
+        extract:{ has_event:true, type:'preference', summary:'用户每天手冲咖啡', importance:3, relation:'new' } },
+  P2: { text:'跟你说，我超爱手冲咖啡！', keywords:['咖啡','手冲'], prefilter:true,
+        extract:{ has_event:true, type:'preference', summary:'用户喜欢手冲咖啡', importance:3,
+                  relation:'duplicate', targetSummary:'用户每天手冲咖啡' } },
+  P3: { text:'其实我现在嫌手冲麻烦，改喝挂耳了。', keywords:['咖啡','挂耳'], prefilter:true,
+        extract:{ has_event:true, type:'correction', summary:'用户已从手冲改喝挂耳', importance:3,
+                  relation:'supersede', targetSummary:'用户每天手冲咖啡' } },
+  P4: { text:'今天加班到十点，累死了。', keywords:['加班'], prefilter:true,
+        extract:{ has_event:false, reason:'短暂情绪，非持久事实' } },
+  P5: { text:'下周三我生日，到时候你陪我聊天！', keywords:['生日','下周三'], prefilter:true,
+        extract:{ has_event:true, type:'commitment', summary:'用户生日是下周三，约好陪聊', importance:4, relation:'new' } },
+  P6: { text:'以后我叫你小雨，你叫我小周。', keywords:['称呼','小周'], prefilter:true,
+        extract:{ has_event:true, type:'relationship', summary:'互称昵称：角色=小雨，用户=小周', importance:4, relation:'new' } },
+  P7: { text:'嗯嗯，今天天气不错。', keywords:[], prefilter:false, skipReason:'无信号词 + 短附和，判为寒暄' },
+  P8: { text:'（OOC：下一句写长一点）', keywords:[], ooc:true },
+};
+
+function applyWindow(s){
+  const m = s.session.messages;
+  if (m.length > WINDOW_SIZE){
+    const folded = m.length - WINDOW_SIZE;
+    s.session.summary = '早期 ' + folded + ' 条闲聊的滚动摘要（咖啡话题与日常寒暄）';
+    s.session.summaryChars = Math.min(SUMMARY_CHAR_LIMIT, 60 + folded * 60);
+  }
+}
+
+function capEvents(s){
+  const prof = curProfile(s);
+  let active = prof.events.filter(e => e.status === 'active');
+  while (active.length > EVENT_ACTIVE_CAP){
+    active.sort((a,b) => scoreEvent(a, [], s.day) - scoreEvent(b, [], s.day) || a.day - b.day);
+    const victim = active[0];
+    victim.status = 'archived';
+    active = prof.events.filter(e => e.status === 'active');
+  }
+}
+
+/* 每个动作返回 trace 行（页面展示用），同时推进状态 */
+function sendMessage(s, pid){
+  const p = PRESETS[pid];
+  const trace = [];
+  s.session.messages.push({ role:'user', text:p.text });
+  if (p.ooc){
+    trace.push({ m:'skip', t:'S1 判定为 OOC 元指令 → 整条记忆判定跳过' });
+    s.counters.skip++;
+  } else if (!p.prefilter){
+    trace.push({ m:'skip', t:'预过滤拦截（' + p.skipReason + '）→ 不调小模型，零成本' });
+    s.counters.skip++;
+  } else {
+    trace.push({ m:'ok', t:'预过滤放行（信号词：' + p.keywords.join('、') + '）→ 调 GLM-5.3-Flash 抽取' });
+    s.counters.pass++;
+    const x = p.extract;
+    if (!x.has_event){
+      trace.push({ m:'warn', t:'抽取判定 has_event=false（' + x.reason + '）→ 不写入' });
+      s.counters.noevent++;
+    } else if (x.relation === 'duplicate'){
+      trace.push({ m:'warn', t:'去重判定：与活跃事件「' + x.targetSummary + '」重复 → 不写入' });
+      s.counters.dup++;
+    } else {
+      if (x.relation === 'supersede'){
+        const tgt = findEvent(curProfile(s), x.targetSummary);
+        if (tgt){
+          tgt.status = 'superseded';
+          trace.push({ m:'warn', t:'去重判定：更正取代旧事件「' + tgt.summary + '」→ 旧事件标记 superseded（软删保留）' });
+        }
+      } else {
+        trace.push({ m:'ok', t:'去重判定：new，无相似活跃事件' });
+      }
+      curProfile(s).events.push({ id:++s.seq, type:x.type, summary:x.summary,
+        importance:x.importance, status:'active', day:s.day, consolidated:false });
+      s.counters.write++;
+      trace.push({ m:'ok', t:'写入 MemoryEvent：[' + EVENT_TYPES[x.type] + ']「' + x.summary + '」，重要度 ' + x.importance });
+      capEvents(s);
+    }
+  }
+  s.session.messages.push({ role:'char', text:'（角色回复）' });
+  s.emotion = '愉悦';
+  s.lastKeywords = p.keywords || [];
+  applyWindow(s);
+  return trace;
+}
+
+function fastForward(s, n){
+  for (let i = 0; i < n; i++){
+    s.session.messages.push({ role: i % 2 ? 'char' : 'user', text:'（闲聊）' });
+  }
+  applyWindow(s);
+  const folded = Math.max(0, s.session.messages.length - WINDOW_SIZE);
+  return [{ m:'ok', t: n + ' 条闲聊进入会话；窗口保持最近 ' + WINDOW_SIZE + ' 条原文' },
+          { m:'ok', t:'早期 ' + folded + ' 条折叠进滚动摘要（≤' + SUMMARY_CHAR_LIMIT + ' 字），随窗口一起注入' }];
+}
+
+function editPinned(s, variant){
+  const shortText = '我们是搭档：他负责冲咖啡，我负责喝。第一次见面在去年冬天，他帮我捡起了掉落的公交卡。他叫我「小周」，我叫他「小雨」。请记得：不要叫我全名，别过问我的工作细节，下雨天我会想睡觉，周四晚上是我们的固定电影夜。';
+  const prof = curProfile(s);
+  if (variant === 'short'){
+    prof.pinned.user = shortText + shortText + shortText;   // ≈300 字
+    prof.pinned.userDay = s.day;
+    return [{ m:'ok', t:'用户手写 ≈300 字进「用户手写区」；系统永不改写该区' }];
+  }
+  prof.pinned.user = shortText.repeat(15); // ≈1500 字
+  prof.pinned.userDay = s.day;
+  const totalChars = prof.pinned.user.length + prof.pinned.system.length;
+  return [{ m:'ok', t:'用户手写 ≈1500 字进「用户手写区」' },
+          { m:'warn', t:'合计 ' + totalChars + ' 字 ≈ ' + tok(totalChars) + ' tok，超注入软上限 ' + PIN_INJECT_SOFTCAP_TOK + ' tok → 注入按「最近编辑优先」截断并提示精简（存储不动）' }];
+}
+
+function consolidate(s){
+  const prof = curProfile(s);
+  const todo = prof.events.filter(e => e.status === 'active' && !e.consolidated);
+  if (!todo.length){
+    return [{ m:'warn', t:'没有可合并的活跃事件（触发条件：未合并 ≥20 或距上次 7 天——演示为手动触发）' }];
+  }
+  const trace = [
+    { m:'ok', t:'触发合并作业：未合并事件 ' + todo.length + ' 条（阈值 ≥20 或 7 天；闲时半价窗口批量）' }];
+  const merged = todo.sort((a,b) => b.importance - a.importance).map(e => e.summary).join('；');
+  const room = PIN_CHAR_LIMIT - prof.pinned.user.length;
+  prof.pinned.system = merged.slice(0, Math.max(0, room));
+  prof.pinned.systemDay = s.day;
+  prof.pinned.dirty = true;
+  todo.forEach(e => e.consolidated = true);
+  trace.push({ m:'ok', t:'浓缩进「系统整理区」（受字符预算约束）：' + prof.pinned.system.length + ' 字' });
+  trace.push({ m:'ok', t: todo.length + ' 条事件标记 consolidatedAt；系统区改动标「待确认」，可撤销' });
+  trace.push({ m:'ok', t:'用户手写区原样不动' });
+  return trace;
+}
+
+function writeDiary(s){
+  const prof = curProfile(s);
+  prof.diary.push({ day:s.day, content:'第 ' + s.day + ' 天 recap' });
+  return [{ m:'ok', t:'按「档案 + 日期」生成 DiaryEntry（第 ' + s.day + ' 天）' },
+          { m:'skip', t:'MVP 不注入提示词：只进 UI 回顾；是否注入移交 #9 评估（决策 11）' }];
+}
+
+function newSession(s){
+  s.session = { id:s.session.id + 1, messages:[], summary:'', summaryChars:0 };
+  s.day += 1;
+  s.emotion = '中性';
+  s.lastKeywords = [];
+  return [{ m:'ok', t:'新会话 #' + s.session.id + '：窗口与滚动摘要重置（短期记忆不跨会话）' },
+          { m:'ok', t:'置顶记忆 + 活跃事件随行（长期记忆按档案分区、跨会话共享）' },
+          { m:'skip', t:'跨会话聊天摘要首发不做（#6 已定）' }];
+}
+
+function newProfile(s){
+  if (s.profiles[2]) return [{ m:'warn', t:'档案 v2 已存在' }];
+  s.profiles[2] = { pinned:{ user:'', userDay:0, system:'', systemDay:0, dirty:false }, events:[], diary:[] };
+  s.profileVersion = 2;
+  return [{ m:'ok', t:'角色卡 v1.1 → 创建档案 v2（不可变快照）' },
+          { m:'warn', t:'记忆按 profileId 分区：v2 的置顶 / 事件 / 日记从零开始（升版不迁移，决策 9）' },
+          { m:'ok', t:'档案 v1 的记忆封存保留，v1 的会话仍可检索' }];
+}
+
+function switchProfile(s){
+  if (!s.profiles[1] || s.profileVersion === 1) return [{ m:'warn', t:'已在档案 v1' }];
+  s.profileVersion = 1;
+  return [{ m:'ok', t:'切回档案 v1：它的置顶与事件原样还在' }];
+}
+
+/* S2 确定式组装：按预算分配，溢出按丢弃顺序牺牲 */
+function assembleContext(s, cfg){
+  const prof = curProfile(s);
+  const kw = s.lastKeywords;
+  const pinChars = prof.pinned.user.length + prof.pinned.system.length;
+  const pinPlanned = tok(pinChars);
+  const pinUsed = Math.min(pinPlanned, PIN_INJECT_SOFTCAP_TOK);
+  const pinTrunc = pinPlanned > PIN_INJECT_SOFTCAP_TOK;
+
+  const active = prof.events.filter(e => e.status === 'active');
+  const scored = active.map(e => ({ e:e, score:scoreEvent(e, kw, s.day) }))
+                       .sort((a,b) => b.score - a.score).slice(0, EVENT_TOP_K);
+  const evPlanned = scored.length * EVENT_TOK;
+  const lorePlanned = cfg.loreHits * LORE_TOK;
+  const sumPlanned = Math.min(300, tok(s.session.summaryChars));
+  const winCount = Math.min(s.session.messages.length, WINDOW_SIZE);
+  const winPlanned = winCount * MSG_TOK;
+
+  const fixed = FIXED_TOK.system + FIXED_TOK.profile + FIXED_TOK.persona + FIXED_TOK.emotion + FIXED_TOK.current;
+  let usedEv = evPlanned, usedLore = lorePlanned, usedWin = winPlanned, usedSum = sumPlanned;
+  let total = fixed + pinUsed + usedEv + usedLore + usedSum + usedWin;
+  let evDropped = 0;
+  while (total > cfg.budget && usedEv > 0){ usedEv -= EVENT_TOK; evDropped++; total -= EVENT_TOK; }   // 1. 低分事件
+  if (total > cfg.budget && usedLore > 0){ const cut = Math.min(usedLore, total - cfg.budget); usedLore -= cut; total -= cut; } // 2. 世界书截断
+  if (total > cfg.budget){ const minWin = WINDOW_MIN * MSG_TOK; const cut = Math.min(Math.max(usedWin - minWin, 0), total - cfg.budget); usedWin -= cut; total -= cut; } // 3. 窗口收缩
+  if (total > cfg.budget && usedSum > 0){ const cut = Math.min(usedSum, total - cfg.budget); usedSum -= cut; total -= cut; }   // 4. 摘要截断
+
+  const rows = [
+    { name:'系统提示 + 编排', planned:FIXED_TOK.system, used:FIXED_TOK.system },
+    { name:'档案核心字段', planned:FIXED_TOK.profile, used:FIXED_TOK.profile },
+    { name:'身份卡副本', planned:FIXED_TOK.persona, used:FIXED_TOK.persona },
+    { name:'情绪状态', planned:FIXED_TOK.emotion, used:FIXED_TOK.emotion },
+    { name:'置顶记忆', planned:pinPlanned, used:pinUsed,
+      note: pinTrunc ? '超软上限 ' + PIN_INJECT_SOFTCAP_TOK + ' tok，截断并提示' : '每轮必注入' },
+    { name:'事件 Top-' + scored.length, planned:evPlanned, used:usedEv,
+      note: evDropped ? evDropped + ' 条低分事件被放弃' : (scored.length ? '打分排序注入' : '无活跃事件') },
+    { name:'世界书命中', planned:lorePlanned, used:usedLore,
+      note: usedLore < lorePlanned ? '溢出截断' : '' },
+    { name:'会话滚动摘要', planned:sumPlanned, used:usedSum,
+      note: usedSum < sumPlanned ? '溢出截断' : '' },
+    { name:'会话窗口原文', planned:winPlanned, used:usedWin,
+      note: usedWin < winPlanned ? '收缩至下限 ' + WINDOW_MIN + ' 条' : winCount + ' 条' },
+    { name:'当前消息 + 指令', planned:FIXED_TOK.current, used:FIXED_TOK.current },
+  ];
+  return { rows:rows, total:total, budget:cfg.budget, overflow:total > cfg.budget, evDropped:evDropped };
+}
+
+/* ========== 页面状态与渲染 ========== */
+
+let state = createState();
+const cfg = { budget:10000, loreHits:0 };
+let lastTrace = null;
+
+function doAction(act, p){
+  let trace = null;
+  if (act === 'send') trace = sendMessage(state, p);
+  else if (act === 'ff') trace = fastForward(state, 24);
+  else if (act === 'pin-short') trace = editPinned(state, 'short');
+  else if (act === 'pin-long') trace = editPinned(state, 'long');
+  else if (act === 'consolidate') trace = consolidate(state);
+  else if (act === 'diary') trace = writeDiary(state);
+  else if (act === 'newsession') trace = newSession(state);
+  else if (act === 'newprofile') trace = newProfile(state);
+  else if (act === 'switchprofile') trace = switchProfile(state);
+  else if (act === 'budget'){ cfg.budget = Number(p); syncSeg('kBudget', cfg.budget); }
+  else if (act === 'lore'){ cfg.loreHits = Number(p); syncSeg('kLore', cfg.loreHits); }
+  else if (act === 'reset'){ state = createState(); cfg.budget = 10000; cfg.loreHits = 0; syncSeg('kBudget', 10000); syncSeg('kLore', 0); trace = null; }
+  else if (act === 'look') trace = null;
+  if (trace) lastTrace = trace;
+  if (act === 'reset') lastTrace = null;
+  render();
+}
+
+function render(){
+  const prof = curProfile(state);
+  document.getElementById('stProfile').textContent = '林小雨 · 档案 v' + state.profileVersion;
+  document.getElementById('stCard').textContent = '角色卡 v1.' + (state.profileVersion - 1);
+
+  const pin = prof.pinned;
+  document.getElementById('pinUserBody').textContent = pin.user || '（空）';
+  document.getElementById('pinUserChars').textContent = pin.user.length + ' 字';
+  document.getElementById('pinSystemBody').textContent = pin.system || '（空）';
+  document.getElementById('pinSystemChars').textContent =
+    pin.system.length + ' 字' + (pin.dirty ? ' · 待确认（可撤销）' : '');
+  document.getElementById('pinSystem').className = 'pin-zone' + (pin.dirty ? ' dirty' : '');
+  const pinChars = pin.user.length + pin.system.length;
+  const pinTok = tok(pinChars);
+  document.getElementById('pinWarn').textContent = pinTok > PIN_INJECT_SOFTCAP_TOK
+    ? '⚠ 注入截断：合计 ' + pinChars + ' 字 ≈ ' + pinTok + ' tok，超软上限 ' + PIN_INJECT_SOFTCAP_TOK + ' tok——按最近编辑优先截断并提示用户精简（存储不动）。'
+    : '注入合计 ≈ ' + pinTok + ' tok，软上限 ' + PIN_INJECT_SOFTCAP_TOK + ' tok 预算内。';
+
+  const active = prof.events.filter(e => e.status === 'active');
+  const merged = prof.events.filter(e => e.consolidated).length;
+  const dead = prof.events.filter(e => e.status === 'superseded').length;
+  document.getElementById('evCount').textContent =
+    '活跃 ' + active.length + ' / ' + EVENT_ACTIVE_CAP + ' · 已合并 ' + merged + ' · 被取代 ' + dead;
+  const evList = document.getElementById('evList');
+  evList.innerHTML = '';
+  const sorted = prof.events.slice().sort((a,b) =>
+    (a.status === 'active' ? 0 : 1) - (b.status === 'active' ? 0 : 1) || b.day - a.day || b.id - a.id);
+  if (!sorted.length) evList.innerHTML = '<span class="muted">尚无事件。发一条「偏好披露」试试。</span>';
+  sorted.forEach(e => {
+    const div = document.createElement('div');
+    div.className = 'ev' + (e.status !== 'active' ? ' dead' : '');
+    const badge = '<span class="badge t-' + e.type + '">' + EVENT_TYPES[e.type] + '</span>';
+    const score = (e.status === 'active' && state.lastKeywords.length)
+      ? '<span class="score">分 ' + scoreEvent(e, state.lastKeywords, state.day).toFixed(2) + '</span>' : '';
+    const tail = e.consolidated ? ' · 已合并' : (e.status === 'superseded' ? ' · 被更正取代' : '');
+    div.innerHTML = badge + '<span class="sum">' + e.summary + '</span>' +
+      '<span class="imp">★' + e.importance + '</span>' + score +
+      '<span class="muted" style="font-size:11px;white-space:nowrap">第' + e.day + '天' + tail + '</span>';
+    evList.appendChild(div);
+  });
+
+  document.getElementById('diaryCount').textContent = prof.diary.length;
+  document.getElementById('diaryLast').textContent = prof.diary.length
+    ? '最近一条：' + prof.diary[prof.diary.length - 1].content + '（UI 回顾，不进提示词）'
+    : '尚无日记';
+
+  const winN = Math.min(state.session.messages.length, WINDOW_SIZE);
+  document.getElementById('sessId').textContent = '会话 #' + state.session.id + ' · 第 ' + state.day + ' 天';
+  document.getElementById('winCount').textContent = winN + ' / ' + WINDOW_SIZE + ' 条（会话共 ' + state.session.messages.length + ' 条）';
+  document.getElementById('sumChars').textContent = state.session.summaryChars + ' / ' + SUMMARY_CHAR_LIMIT + ' 字';
+  document.getElementById('emoState').textContent = state.emotion;
+
+  document.getElementById('cPass').textContent = state.counters.pass;
+  document.getElementById('cSkip').textContent = state.counters.skip;
+  document.getElementById('cWrite').textContent = state.counters.write;
+  document.getElementById('cDup').textContent = state.counters.dup + ' / ' + state.counters.noevent;
+
+  // 判定轨迹
+  const tp = document.getElementById('tracePanel');
+  if (!lastTrace){
+    tp.innerHTML = '<span class="muted">还没有发过消息。点任意「发送用户消息」看判定轨迹。</span>';
+  } else {
+    tp.innerHTML = lastTrace.map(x =>
+      '<div class="tstep"><span class="mark-' + x.m + '">' +
+      (x.m === 'ok' ? '✓' : x.m === 'warn' ? '⚠' : '—') + '</span><span>' + x.t + '</span></div>').join('');
+  }
+
+  // 注入上下文
+  const ctx = assembleContext(state, cfg);
+  const cp = document.getElementById('ctxPanel');
+  cp.innerHTML = '';
+  ctx.rows.forEach(r => {
+    const row = document.createElement('div');
+    row.className = 'ctx-row';
+    const dropped = r.used < r.planned;
+    row.innerHTML = '<span class="cname">' + r.name + '</span>' +
+      '<span class="ctrack">' +
+        '<span class="cbar" style="width:' + (r.used / ctx.budget * 100) + '%"></span>' +
+        (dropped ? '<span class="cbar dropped" style="left:' + (r.used / ctx.budget * 100) + '%;width:' + ((r.planned - r.used) / ctx.budget * 100) + '%"></span>' : '') +
+      '</span>' +
+      '<span class="ctok">' + r.used + (dropped ? ' / ' + r.planned : '') + ' tok' + (r.note ? ' · ' + r.note : '') + '</span>';
+    cp.appendChild(row);
+  });
+  const note = document.getElementById('ctxNote');
+  note.className = ctx.overflow ? 'ctx-note' : 'ctx-ok';
+  note.textContent = ctx.overflow
+    ? '溢出：合计 ' + ctx.total + ' tok > 预算 ' + ctx.budget + ' tok。丢弃顺序生效中（低分事件 → 世界书 → 窗口 → 摘要）；置顶 / 档案 / 身份 / 当前消息永不丢。'
+    : '预算内：合计 ' + ctx.total + ' / ' + ctx.budget + ' tok（' + Math.round(ctx.total / ctx.budget * 100) + '%）。';
+}
+
+/* ========== 控件 ========== */
+
+function syncSeg(id, v){
+  document.querySelectorAll('#' + id + ' button').forEach(b =>
+    b.classList.toggle('on', b.dataset.v === String(v)));
+}
+function wireSeg(id, act){
+  document.querySelectorAll('#' + id + ' button').forEach(b =>
+    b.addEventListener('click', () => doAction(act, b.dataset.v)));
+}
+wireSeg('kBudget', 'budget');
+wireSeg('kLore', 'lore');
+
+document.querySelectorAll('.op-group button').forEach(b => {
+  if (b.dataset.act) b.addEventListener('click', () => doAction(b.dataset.act, b.dataset.p));
+});
+
+/* ========== 走查 ========== */
+
+const WALKS = [
+  { title:'① 短期记忆：窗口滑动与滚动摘要',
+    desc:'会话窗口只有最近 20 条原文；更早的内容折叠进 ≤500 字滚动摘要，随窗口一起注入。看窗口怎么滑动、摘要怎么长出来。',
+    seed:[], steps:[
+      { label:'发送几条寒暄', do:['send','P7'], note:'窗口 +2 条（用户 + 角色回复）；寒暄被预过滤拦截，不产生写入' },
+      { label:'快进 24 条闲聊', do:['ff'], note:'窗口保持 20 条原文；早期 4 条折叠进滚动摘要' },
+      { label:'看注入面板', do:['look'], note:'窗口原文 + 滚动摘要各占一行；摘要参与注入（≈200 tok）' } ]},
+  { title:'② 快乐路径：一次披露的写入与注入',
+    desc:'最普通的一次记忆形成：用户披露偏好，系统自主判定、写入，下一轮检索注入。',
+    seed:[], steps:[
+      { label:'发送「我最近迷上了手冲咖啡…」', do:['send','P1'], note:'预过滤放行 → 抽取 → new → 写入偏好事件（重要度 3）' },
+      { label:'看注入面板：事件已就位', do:['look'], note:'事件行出现，带打分（重要度 0.24 + 近因 0.35 + 关键词 0.25 ≈ 0.84）' },
+      { label:'再发「下周三我生日，你陪我聊」', do:['send','P5'], note:'第二条事件：承诺约定，重要度 4，分数更高排前' } ]},
+  { title:'③ 重复与更正',
+    desc:'「有意义」不等于「每次都写」：重复信息判重丢弃；更正信息写入并取代旧记忆——否则角色会同时记住「吃辣」和「不吃辣」。',
+    seed:[['send','P1']], steps:[
+      { label:'再发「我超爱手冲咖啡！」', do:['send','P2'], note:'去重判定 duplicate → 不写入；计数器「判重丢弃」+1' },
+      { label:'发「其实我改喝挂耳了」', do:['send','P3'], note:'更正事件写入，旧事件「用户每天手冲咖啡」标记 superseded（灰掉划线）' },
+      { label:'看注入面板', do:['look'], note:'注入的是「改喝挂耳」；被取代的旧记忆不再出现，但历史保留在日志里' } ]},
+  { title:'④ 判定的排除项（寒暄 / 短暂情绪 / OOC）',
+    desc:'判定机制的三道闸门：预过滤零成本拦截、抽取模型判不写、OOC 元指令整条跳过。误记「今天好累」比漏记更伤体验。',
+    seed:[], steps:[
+      { label:'发「嗯嗯，今天天气不错」', do:['send','P7'], note:'预过滤拦截：无信号词 + 短附和 → 不调小模型，零成本' },
+      { label:'发「今天加班到十点，累死了」', do:['send','P4'], note:'预过滤放行但抽取判 has_event=false：短暂情绪不是持久事实' },
+      { label:'发「（OOC：下一句写长点）」', do:['send','P8'], note:'S1 判定 OOC 元指令 → 整条记忆判定跳过' },
+      { label:'看判定统计', do:['look'], note:'三种排除各自计数；只有真正的事件进入日志' } ]},
+  { title:'⑤ 手写区 vs 系统区与合并作业',
+    desc:'置顶记忆的两区各归各：用户手写区系统永不改写；系统整理区由闲时合并作业维护，改动标记「待确认」、可撤销。',
+    seed:[['send','P1'],['send','P5'],['send','P6']], steps:[
+      { label:'用户手写置顶（示例 ~300 字）', do:['pin-short'], note:'进用户手写区；系统永不改写该区' },
+      { label:'跑合并作业', do:['consolidate'], note:'3 条未合并事件浓缩进系统区；事件标记 consolidatedAt；系统区标「待确认」' },
+      { label:'看置顶面板', do:['look'], note:'两区互不覆盖：用户区原样，系统区由作业维护、改动可撤销' } ]},
+  { title:'⑥ 预算溢出：丢弃顺序',
+    desc:'注入超预算时谁先牺牲：低分事件逐个放弃 → 世界书截断 → 窗口收缩 → 摘要截断；置顶 / 档案 / 身份 / 当前消息永不丢。红色条是被牺牲的部分。',
+    seed:[['send','P1'],['send','P5'],['send','P6'],['send','P3'],['pin-long'],['ff']], steps:[
+      { label:'世界书命中调到 5 条', do:['lore',5], note:'合计 ≈6.2K tok，已逼近 6K 预算档' },
+      { label:'总预算调到 6K', do:['budget',6000], note:'溢出 ≈230 tok：低分事件先全部放弃 → 世界书截断兜底' },
+      { label:'看丢弃顺序与截断提示', do:['look'], note:'置顶 / 档案 / 身份 / 当前消息不丢；置顶超软上限（800 tok）截断提示仍在' } ]},
+  { title:'⑦ 新会话与新档案的记忆边界',
+    desc:'短期记忆不跨会话，长期记忆跨会话共享——但记忆按 profileId 分区，升版新建档案后不迁移。「角色还记得我」靠的是长期层。',
+    seed:[['send','P1'],['pin-short']], steps:[
+      { label:'开新会话', do:['newsession'], note:'短期记忆重置（窗口 0、摘要 0）；置顶 + 事件随行' },
+      { label:'看注入面板', do:['look'], note:'新会话第一轮：长期记忆就位，短期为空' },
+      { label:'用新版卡创建新档案 v2', do:['newprofile'], note:'记忆按 profileId 分区：v2 从零开始；v1 记忆封存保留' },
+      { label:'切回档案 v1', do:['switchprofile'], note:'v1 的置顶与事件原样还在' } ]},
+];
+
+const tabsEl = document.getElementById('walkTabs');
+WALKS.forEach((w, i) => {
+  const b = document.createElement('button');
+  b.textContent = w.title;
+  b.addEventListener('click', () => startWalk(i));
+  tabsEl.appendChild(b);
+});
+
+const walkState = { id:null, step:0 };
+
+function startWalk(i){
+  const w = WALKS[i];
+  state = createState();
+  lastTrace = null;
+  w.seed.forEach(a => doActionSilent(a[0], a[1]));
+  lastTrace = null;
+  walkState.id = i; walkState.step = 0;
+  renderWalk(); render();
+}
+function doActionSilent(act, p){
+  if (act === 'send') sendMessage(state, p);
+  else if (act === 'ff') fastForward(state, 24);
+  else if (act === 'pin-short') editPinned(state, 'short');
+  else if (act === 'pin-long') editPinned(state, 'long');
+}
+
+function renderWalk(){
+  const i = walkState.id;
+  document.querySelectorAll('#walkTabs button').forEach((b, j) =>
+    b.classList.toggle('on', j === i));
+  if (i === null) return;
+  const w = WALKS[i];
+  document.getElementById('walkDesc').textContent = w.desc;
+  const stepsEl = document.getElementById('walkSteps');
+  stepsEl.innerHTML = '';
+  w.steps.forEach((s, j) => {
+    const b = document.createElement('button');
+    b.className = 'step-btn';
+    b.disabled = j > walkState.step;
+    if (j < walkState.step) b.classList.add('done');
+    if (j === walkState.step) b.classList.add('next');
+    const num = document.createElement('span'); num.className = 'step-num';
+    num.textContent = j < walkState.step ? '✓' : (j + 1);
+    const txt = document.createElement('span');
+    txt.textContent = s.label + (j <= walkState.step && s.note ? ' — ' + s.note : '');
+    b.append(num, txt);
+    b.addEventListener('click', () => runStep(j));
+    stepsEl.appendChild(b);
+  });
+}
+
+function runStep(j){
+  const w = WALKS[walkState.id];
+  if (j !== walkState.step) return;
+  const s = w.steps[j];
+  doAction(s.do[0], s.do[1]);
+  walkState.step++;
+  renderWalk();
+}
+
+document.getElementById('walkReset').addEventListener('click', () => {
+  if (walkState.id !== null) startWalk(walkState.id);
+});
+
+/* ========== 层详情 ========== */
+
+const LAYER_DETAILS = {
+  profile:{ t:'L1 · 角色档案（人格锚点）', b:'<ul><li><b>存什么：</b>由角色卡初始化的人格锚点字段快照（性格、语言指纹、禁忌词、说话风格、陪伴密度等）。</li><li><b>谁写：</b>创建期写入，运行期<b>不可变</b>（#6 已定）；改卡只能新建档案。</li><li><b>注入：</b>核心字段每轮进 prompt，预算 ≈1200 tok，永不丢弃。</li><li><b>为什么：</b>对抗人设漂移的锚点；它不是「学到的记忆」，是「是谁」。</li></ul>'},
+  pinned:{ t:'L2 · 置顶记忆 PinnedMemory', b:'<ul><li><b>存什么：</b>单段文本 ≤2000 字，拆<b>用户手写区</b>（系统永不改写）+ <b>系统整理区</b>（合并作业维护，改动待确认可撤销）。</li><li><b>谁写：</b>用户手写 + 合并作业——写入方是本 ticket 的核心决策（决策 2）。</li><li><b>注入：</b>每轮必注入（#6 已定）；软上限 ≈800 tok，超出按最近编辑优先截断并提示。</li><li><b>为什么：</b>跨会话共享的「他该一直记得的事」，比事件日志稳定，比档案可生长。</li></ul>'},
+  events:{ t:'L2 · 记忆事件日志 MemoryEvent', b:'<ul><li><b>存什么：</b>六类结构化短事件（≤60 字摘要 + 重要度 1–5 + 状态），活跃上限 200 / 档案。</li><li><b>谁写：</b>S6 异步抽取（预过滤 → 小模型 → 即时去重），闲时合并作业二次去重。</li><li><b>注入：</b>打分（0.40 重要度 + 0.35 近因 + 0.25 关键词）Top-8，预算 ≈400 tok；溢出最先牺牲。</li><li><b>为什么：</b>可检索、可更正（supersede）、可解释（sourceMessageIds）——「关系变化与关键事件」的可计算形态。</li></ul>'},
+  diary:{ t:'L2 · 角色日记 DiaryEntry', b:'<ul><li><b>存什么：</b>按「档案 + 日期」的 recap，闲时作业生成。</li><li><b>注入：</b>MVP <b>不注入</b>——只进 UI 回顾，兼作关系奖励素材（维持 #6）；是否注入移交 #9 评估（决策 11）。</li><li><b>为什么：</b>日记若注入，等于又开一条系统改写人格的通道，等防 AI 味评估体系兜底再说。</li></ul>'},
+  session:{ t:'L3 · 会话窗口 + 滚动摘要', b:'<ul><li><b>存什么：</b>最近 20 条原文 + 滑出部分的滚动摘要（≤500 字），会话级。</li><li><b>谁写：</b>窗口 = 确定式滑动；摘要 = 滑出 ≥8 条时异步追加（GLM-5.3-Flash，闲时）。</li><li><b>注入：</b>窗口全量 + 摘要 ≈300 tok；溢出时窗口收缩（下限 8 条）、摘要最后牺牲。</li><li><b>为什么：</b>短期上下文；跨会话聊天摘要首发不做（#6 已定），新会话靠长期层续上。</li></ul>'},
+  emotion:{ t:'边界 · 情绪状态 EmotionState（不是记忆）', b:'<ul><li><b>为什么不是记忆：</b>它是确定式同步更新的会话级字段（#7 已定），进下轮 prompt，但不走任何写入判定、不可检索。</li><li><b>画在图里的原因：</b>它占注入预算（≈60 tok），且和记忆同住在「下轮 prompt 的上下文」里，需要边界明示。</li></ul>'},
+};
+
+document.querySelectorAll('.layer').forEach(el => {
+  el.addEventListener('click', () => {
+    document.querySelectorAll('.layer').forEach(x => x.classList.remove('active'));
+    el.classList.add('active');
+    const d = LAYER_DETAILS[el.dataset.layer];
+    document.getElementById('layerDetail').innerHTML = '<h3>' + d.t + '</h3>' + d.b;
+  });
+});
+
+/* ========== 启动 ========== */
+syncSeg('kBudget', cfg.budget);
+syncSeg('kLore', cfg.loreHits);
+render();
+</script>
+</body>
+</html>
