@@ -27,6 +27,8 @@
 | **Cognee** | Apache-2.0（OSS；部分生产图存储需商业许可） | Python 平台 + **官方 Rust SDK/引擎 `cognee-rs`（0.1）** + REST | 图记忆、冲突复核、session → permanent 桥接 | 无中文专用；GLiNER demo 偏英文，LLM 抽取可选国产模型 | **不用（首发不引入）；借鉴 + 观察 Rust 引擎** |
 | **Memobase** | Apache-2.0 | Python FastAPI + Postgres + Redis，REST；Python/Node/Go SDK；无 Rust SDK，但 HTTP 可接 | **最接近**：profile slot + 事件时间线 + 缓冲刷新 | **强**：`language: zh`，LLM/embedding 可走 OpenAI 兼容/国产 | **借鉴算法（可选 sidecar）** |
 | **MemoryOS** | Apache-2.0（仓库）；PyPI `memoryos-pro` 元数据为 MIT/模板占位 | Python 库 + MCP + Docker；未发现独立生产 REST、无 Rust | **三层结构最接近**：STM/MTM/LPM + heat + 两阶段检索 | **强**：DeepSeek/Qwen/vLLM + BGE-M3/Qwen3 | **借鉴算法，不直接用** |
+| **Supermemory**（§7 补充） | MIT（仓库 = SDK/插件/MCP/Web；**引擎本体闭源**，二进制/镜像分发） | 自托管二进制 HTTP API（:6767）+ TS/Python SDK；无 Rust SDK，HTTP 可接 | 用户画像（static/dynamic）、过期遗忘、矛盾处理 | **弱-待实测**：默认 embedding 为英文 bge-base-en-v1.5，可切 Ollama | **不用（首发）；概念借鉴 + MemoryBench 留档** |
+| **TencentDB Agent Memory**（§7 补充） | MIT | Node 服务（MemoryCore HTTP :8420，SQLite+FTS5）+ TS/Python SDK；无 Rust SDK，sidecar 可接 | L0→L1→L2→L3 浓缩阶梯、BM25 优先混合检索、prompt 治理与生成溯源 | **强**：官方示例即 DeepSeek；中文文档；BM25 不依赖 embedding | **借鉴算法，不直接用** |
 
 ### 1.2 能力覆盖矩阵
 
@@ -41,6 +43,8 @@
 | Cognee | ◐ dataset | ● 图节点/边 | ◐ session cache | ● remember / improve | ● 冲突复核 + 图去重 | ● 图/向量/混合 | ◐ 需实测 |
 | Memobase | ● profile slots | ● event timeline | ◐ buffer | ● 缓冲刷新 | ● slot 合并 + 重摘要 | ◐ profile+event 打包 | ● `zh` |
 | MemoryOS | ● LPM | ● MTM | ● STM | ● FIFO / heat | ● 分段合并 + 热淘汰 | ◐ 段→页两阶段 | ● 国产模型/embedding |
+| Supermemory（§7） | ● static/dynamic 画像 | ● memory 记录 | ◐ dynamic 近期段 | ● 自动抽取 + 过期遗忘 | ● 知识更新/矛盾处理 | ● 混合检索（RAG+记忆） | ◐ 默认英文 embedding |
+| TencentDB Agent Memory（§7） | ● L3 核心画像 | ● L1 原子记忆 | ● L0 对话 / L2 场景 | ● 逐层抽取浓缩 | ● L1→L2→L3 浓缩 + prompt 治理 | ● BM25（FTS5）+ 可选 embedding 混合 | ● 中文文档 / DeepSeek 示例（coding 域） |
 
 ### 1.3 blur 已定设计（评估基线，摘要）
 
@@ -458,8 +462,10 @@ R_recency = exp(-Δt / μ)
 | **Cognee** | **不用（首发不引入）；借鉴 + 观察 Rust 引擎** | 图记忆/冲突复核/session 桥接很强，但太重、Rust SDK 0.1、Postgres 图生产版需商业许可。 |
 | **Memobase** | **借鉴算法（可选 sidecar）** | 最接近 blur 的 profile+event+缓冲刷新形态，支持 `zh` 与国产 API；但维护停滞、Python 服务。 |
 | **MemoryOS** | **借鉴算法，不直接用** | 三层 + heat + 两阶段检索最贴近 blur；但研究代码、打包/许可证元数据混乱、无生产服务。 |
+| **Supermemory**（§7 补充） | **不用（首发）；概念借鉴** | 引擎闭源二进制、默认英文 embedding，无法适配六类/supersede/中文确定式打分；static/dynamic 画像分层与临时事实过期是概念佐证，MemoryBench 留档评估体系。 |
+| **TencentDB Agent Memory**（§7 补充） | **借鉴算法，不直接用** | MIT + 中文文档 + 官方示例即 DeepSeek + BM25 默认可用，9 家里合规形态最正；但面向 agent 团队（Skill/Wiki/CodeGraph/ACL 皆域外）、Node sidecar；Chat Memory 的 L0→L3 阶梯、prompt 版本治理与生成溯源值得抄。 |
 
-**「直接用」：无。** 这不是说这些系统不好，而是 blur 的需求太窄：三层结构已定、成本口径已定、中文关键词已定、Rust 服务端已定。7 家里没有一家同时满足「Rust 友好 + 中文优先 + 每轮成本 ≤ blur + 可直接嵌入」。最接近的 Memobase 也差在维护与 Python 服务；Cognee 差在重与 0.1。
+**「直接用」：无。** 这不是说这些系统不好，而是 blur 的需求太窄：三层结构已定、成本口径已定、中文关键词已定、Rust 服务端已定。9 家（含 2026-12-01 补充的 Supermemory 与 TencentDB Agent Memory，详见 §7）里没有一家同时满足「Rust 友好 + 中文优先 + 每轮成本 ≤ blur + 可直接嵌入」。最接近的 Memobase 也差在维护与 Python 服务；Cognee 差在重与 0.1；Supermemory 差在引擎闭源；TencentDB Agent Memory 差在域不符与 Node sidecar。
 
 ### 4.2 对 blur 可借鉴的具体算法点（按优先级）
 
@@ -625,3 +631,69 @@ R_recency = exp(-Δt / μ)
 - https://github.com/BAI-LAB/MemoryOS/blob/main/memoryos-pypi/retriever.py
 - https://pypi.org/project/memoryos-pro/
 - https://pypi.org/project/MemoryOS/
+
+---
+
+## 7. 补充评估（2026-12-01）：Supermemory 与 TencentDB Agent Memory
+
+应本人要求追加评估两家（均为 31k+ stars 的当红项目，前 7 家评估时未入短名单）。结论不变：**「直接用」仍然为零**；TencentDB Agent Memory 的 Chat Memory 带来 3 个高价值借鉴点，Supermemory 主要是概念佐证与评测工具留档。
+
+### 7.1 Supermemory
+
+| 项 | 结论 |
+|---|---|
+| 许可证 | MIT（仓库）【一手】[LICENSE](https://github.com/supermemoryai/supermemory/blob/main/LICENSE)。**但仓库只含 SDK / 插件 / MCP / Web / 文档；记忆引擎本体不在源码树内**，以预编译二进制 / Docker 镜像分发，Docker 文档明示「不需要 clone server 源码」，且有 local vs. Enterprise 分档【一手】[README](https://github.com/supermemoryai/supermemory) |
+| 集成形态 | 自托管二进制起 HTTP API（`localhost:6767`），TS/Python SDK；无 Rust SDK，HTTP 可接 |
+| 模型 | 抽取 LLM 走任意 OpenAI 兼容端点（国产可接）；**embedding 默认英文 `Xenova/bge-base-en-v1.5`**，可切 OpenAI/Gemini/Ollama【一手】[README](https://github.com/supermemoryai/supermemory) |
+| 维护 | 极活跃（2026-12-01 有提交），约 31.9k stars【一手】[仓库](https://github.com/supermemoryai/supermemory) |
+| 结论 | **不用（首发）；概念借鉴 + MemoryBench 留档** |
+
+**它是什么。** 托管优先的记忆与上下文引擎：从对话抽取事实、跟踪知识更新与矛盾、自动遗忘过期信息；为每个用户维护 **static（稳定事实）/ dynamic（近期动态）两段式画像**（一次调用约 50ms）；混合检索把 RAG 文档与记忆合并返回；`containerTag` 做多租户隔离。自报 LongMemEval / LoCoMo / ConvoMem 三榜第一（95% Recall@15、仅注入约 720 token）【一手】[README](https://github.com/supermemoryai/supermemory)。
+
+**为什么不直接用。** 引擎闭源是硬伤：无法适配 blur 的六类事件、supersede 软删、0.40/0.35/0.25 确定式打分与 profileId 分区语义，也无法审计其判重/遗忘逻辑；默认英文 embedding 对中文需另配 Ollama（如 BGE-M3）且效果未证实；把商业产品的核心记忆能力押在一个闭源二进制上，独立开发不可控。
+
+**可借鉴（概念层，无源码可抄）。**
+
+1. **static / dynamic 画像分层**：与 #8「置顶系统区 + 事件日志」同构，又一次独立印证；「stable facts + recent activity」的组装口径可用于规格措辞。
+2. **临时事实过期（expiry）**：「明天有考试」一类时效事实过期后自动失效。#8 目前只有近因衰减 + 200 上限，没有显式 TTL；建议并入 §4.2-P0-1 的双时态设计——抽取时识别时效性事实并写 `validUntil`。
+3. **containerTag ≈ profileId 分区**：多租户隔离口径与 #8 的档案分区一致，再一佐证。
+4. **MemoryBench**（独立仓库 [supermemoryai/memorybench](https://github.com/supermemoryai/memorybench)）：开源记忆系统评测 harness（LongMemEval / LoCoMo / ConvoMem，可横向对比 Mem0 / Zep 等）。迷雾区「防 AI 味的评估体系」成形时可借其框架与任务分类；中文场景需自建数据集。
+
+### 7.2 TencentDB Agent Memory（MemoryCore）
+
+| 项 | 结论 |
+|---|---|
+| 许可证 | MIT（LICENSE 正文确认；GitHub API 因非标准抬头显示 NOASSERTION）【一手】[LICENSE](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/main/LICENSE) |
+| 集成形态 | Node ≥22.16 服务：MemoryCore HTTP Gateway :8420（SQLite + 本地文件，除 LLM API 无外部依赖）+ MemoryHub 面板 + Proxy；TS/Python SDK；无 Rust SDK，HTTP sidecar 可接【一手】[MemoryCore README_CN](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/main/MemoryCore/README_CN.md) |
+| 模型 | OpenAI 兼容协议（`openai` / `anthropic`）；**官方 .env 示例即 DeepSeek**（`api.deepseek.com/v1`、`deepseek-chat`）【一手】[.env.example](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/main/deploy/global-images/.env.example) |
+| 检索 | 关键词 BM25（SQLite FTS5）+ 可选 embedding 混合；**无 Embedding Provider 时默认纯 BM25**；FTS5 缺失时关键词静默返回空、降级为仅 embedding，`/health` 暴露 `stores.ftsAvailable` 自检【一手】[MemoryCore README_CN](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/main/MemoryCore/README_CN.md) |
+| 维护 | 极活跃（2026-12-01 有提交），约 31.3k stars；中文文档一等公民【一手】[仓库](https://github.com/TencentCloud/TencentDB-Agent-Memory) |
+| 结论 | **借鉴算法，不直接用** |
+
+**它是什么。** 面向 **agent 团队**的记忆中台：四类资产 = Chat Memory、Skill、Wiki、CodeGraph，外加团队/权限/版本治理与 Proxy 零代码接入。对 blur 相关的只有 Chat Memory：**L0 对话 → L1 原子记忆 → L2 场景记忆 → L3 核心画像** 的逐层浓缩；每层 prompt 可 CRUD、按 `Agent > Team > Instance > 系统内置` 优先级绑定，自定义 prompt 只能调整关注点和归纳策略、不能改固定输出协议；每条 L1/L2/L3 记录生成所用的 prompt ID/版本/来源/内容 hash 与输入输出引用（**生成溯源**），可按 Memory ID 精确定位生成日志【一手】[MemoryCore README_CN](https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/main/MemoryCore/README_CN.md)。
+
+**为什么不直接用。** Skill / Wiki / CodeGraph / 团队 ACL 全是 coding-agent 域概念，与陪伴 RP 无关；Node sidecar 与 blur 的 Rust 单体不符；内置抽取 prompt 面向 coding 场景（`MEMORY_PROMPT_MODE=code`），陪伴域终要重写；SQLite + FTS5 单节点形态对消费级多档案是 demo 级。
+
+**可借鉴。** 9 家里合规形态最正的一家：MIT + 中文文档 + 备案国产模型直配 + BM25 默认可用。
+
+1. **L2「场景记忆」中间层**：#8 的浓缩是「事件 → 系统区」两级；腾讯在事件与画像之间插了主题/场景级聚合层。这与 §4.2-P1-9「两阶段检索粗排段」是同一思路的工业实现：活跃事件多起来后先聚场景再注入，而不是直接压进置顶。规格写两阶段检索时可对照其 L2 的归纳 prompt 结构。
+2. **记忆 prompt 的版本治理**：每层 prompt 可在线 CRUD、按作用域优先级绑定、固定输出协议不可变。blur 运营期调抽取/合并 prompt 必然频繁，「prompt 即配置、带版本、作用域可覆盖、不动输出协议」可直接进规格（与服务端价格表可配置化同类）。
+3. **生成溯源**：每条记忆记录 prompt ID/版本/hash + 输入输出引用。这是排查「你不记得」纠正与抽取质量回归的基础设施，对接迷雾区「防 AI 味的评估体系」。
+4. **BM25-first + 能力自检**：embedding 可选、能力缺失不静默降级（`/health` 暴露 `ftsAvailable`）。#8「MVP 不向量化」获生产级印证；未来换存储/加向量时沿用「能力自检」模式，避免「召回悄悄变空」。
+5. **备案国产模型直配的又一实证**：官方示例就是 DeepSeek，强化「OpenAI 兼容端点 = 大陆渠道记忆组件接入基线」的判断（Memobase 之后第二家）。
+
+### 7.3 补充结论
+
+- **「直接用」仍为零**：Supermemory 引擎闭源排除；腾讯面向 agent 团队、Node sidecar，不嵌入。
+- 借鉴清单在 §4.2 基础上的增量：临时事实 TTL（并入 P0-1 双时态）、L2 场景中间层（并入 P1-9 两阶段检索）、记忆 prompt 版本治理（新 P1）、生成溯源（新 P1）、能力自检模式（新 P1）、MemoryBench 评测框架（留档评估体系迷雾）。
+- 9 家里「中文 + 合规」第一梯队为 Memobase / MemoryOS / **TencentDB Agent Memory** 三家；腾讯这家是其中维护最活跃、工程形态最生产的，但其记忆资产治理（团队/ACL/版本）对消费级单人陪伴是过剩能力，只取 Chat Memory 的浓缩阶梯与 prompt 工程。
+
+**来源（本节）**
+
+- https://github.com/supermemoryai/supermemory
+- https://github.com/supermemoryai/supermemory/blob/main/LICENSE
+- https://github.com/supermemoryai/memorybench
+- https://github.com/TencentCloud/TencentDB-Agent-Memory
+- https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/main/LICENSE
+- https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/main/MemoryCore/README_CN.md
+- https://github.com/TencentCloud/TencentDB-Agent-Memory/blob/main/deploy/global-images/.env.example
