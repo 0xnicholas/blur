@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>双代币账本与订阅权益系统 · 原型 v1</title>
+<style>
+  :root{
+    --accent:#5b3df5; --accent-soft:#efeaff;
+    --ink:#24201f; --muted:#8a8380; --line:#e8e2dc;
+    --ok:#2f7d4f; --ok-bg:#e9f5ec;
+    --warn:#b3560a; --warn-bg:#fdf3e4;
+    --bad:#b3352b; --bad-bg:#fdeceb;
+    --log:#5a6b7a; --log-bg:#eef3f6;
+    --blue:#2b6cb0; --blue-bg:#e8f0fb;
+    --red:#c0392b; --red-bg:#fdeaec;
+    --card:#fbf9f7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#f4f1ee;color:var(--ink);
+       font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+       line-height:1.65;font-size:15px}
+  .wrap{max-width:1020px;margin:0 auto;padding:40px 24px 80px}
+  h1{font-size:26px;margin:6px 0 10px;line-height:1.3}
+  h2{font-size:19px;margin:44px 0 14px;padding-top:26px;border-top:1px solid var(--line)}
+  h3{font-size:16px;margin:22px 0 8px}
+  p{margin:8px 0}
+  ul{margin:8px 0;padding-left:22px}
+  li{margin:4px 0}
+  .proto-tag{display:inline-block;background:var(--bad-bg);color:var(--bad);
+    font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;letter-spacing:.02em}
+  .intro{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin:18px 0}
+  .intro b{color:var(--accent)}
+  .muted{color:var(--muted)}
+  .small{font-size:13px}
+
+  /* 状态面板 */
+  .state-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0}
+  .st-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13.5px}
+  .st-card h4{margin:0 0 8px;font-size:12.5px;color:var(--muted);letter-spacing:.04em}
+  .st-card .big{font-size:22px;font-weight:700}
+  .st-row{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+  .st-row .k{color:var(--muted)}
+  .chip{display:inline-block;font-size:11.5px;font-weight:700;border-radius:6px;padding:2px 8px}
+  .chip.free{background:#f0ede9;color:var(--muted)}
+  .chip.active{background:var(--ok-bg);color:var(--ok)}
+  .chip.cancelled{background:var(--warn-bg);color:var(--warn)}
+  .chip.billing_retry{background:var(--warn-bg);color:var(--warn)}
+  .chip.expired,.chip.refunded{background:var(--bad-bg);color:var(--bad)}
+  .lot{display:flex;justify-content:space-between;gap:8px;background:var(--blue-bg);border-radius:8px;
+    padding:5px 10px;margin:4px 0;font-size:12.5px}
+  .lot .exp{color:var(--blue)}
+  .red-bal{background:var(--red-bg);border-radius:8px;padding:5px 10px;margin:4px 0;font-size:12.5px;
+    display:flex;justify-content:space-between}
+  .prof{display:flex;justify-content:space-between;padding:2px 0;font-size:13px}
+  .prof .locked{color:var(--bad);font-size:12px}
+  .debt{color:var(--bad);font-size:12.5px}
+  .risk{color:#fff;background:var(--bad);border-radius:6px;padding:1px 8px;font-size:11.5px;font-weight:700}
+
+  /* 刚刚发生 */
+  .happened{background:var(--accent-soft);border:1px solid #d9cdfa;border-radius:12px;
+    padding:12px 18px;margin:12px 0;font-size:14px;min-height:48px}
+  .happened .ev{padding:2px 0}
+  .happened .ev.bad{color:var(--bad)}
+
+  /* 流水 */
+  .ledger-wrap{max-height:320px;overflow-y:auto;border:1px solid var(--line);border-radius:10px}
+  table{width:100%;border-collapse:collapse;font-size:13px;background:#fff}
+  th,td{text-align:left;padding:7px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--card);font-size:12px;color:var(--muted);letter-spacing:.03em;position:sticky;top:0}
+  tr:last-child td{border-bottom:none}
+  td.tok-blue{color:var(--blue);font-weight:700;white-space:nowrap}
+  td.tok-red{color:var(--red);font-weight:700;white-space:nowrap}
+  td.num{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;white-space:nowrap}
+  td.ref{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;color:var(--muted)}
+
+  /* 按钮 */
+  .btn-group{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:10px 0}
+  .btn-group h4{margin:0 0 8px;font-size:13px;color:var(--muted)}
+  .btns{display:flex;flex-wrap:wrap;gap:8px}
+  .btns button{border:1px solid var(--accent);color:var(--accent);background:#fff;border-radius:8px;
+    padding:6px 13px;font-size:13px;cursor:pointer}
+  .btns button:hover{background:var(--accent-soft)}
+  .btns button.danger{border-color:var(--bad);color:var(--bad)}
+  .btns button.danger:hover{background:var(--bad-bg)}
+  .btns button.time{border-color:var(--log);color:var(--log)}
+  .btns button.time:hover{background:var(--log-bg)}
+
+  /* 走查 */
+  .walk-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+  .walk-tabs button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer}
+  .walk-tabs button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .walk-desc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:14px;margin-bottom:10px}
+  .walk-steps{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+  .walk-step{display:flex;gap:10px;align-items:flex-start}
+  .walk-step .n{flex-shrink:0;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);
+    color:var(--muted);font-size:12px;display:flex;align-items:center;justify-content:center;margin-top:4px}
+  .walk-step.done .n{background:var(--ok);border-color:var(--ok);color:#fff}
+  .walk-step button{flex-shrink:0;border:1px solid var(--accent);color:var(--accent);background:#fff;
+    border-radius:8px;padding:5px 12px;font-size:13px;cursor:pointer;min-width:150px;text-align:left}
+  .walk-step button:hover{background:var(--accent-soft)}
+  .walk-step button:disabled{opacity:.35;cursor:default}
+  .walk-step .se{font-size:13px;color:var(--muted);padding-top:4px}
+  .walk-explain{background:var(--accent-soft);border:1px solid #d9cdfa;border-radius:10px;
+    padding:10px 16px;font-size:13.5px;margin-top:10px;min-height:44px}
+  .walk-reset{border:none;background:none;color:var(--muted);font-size:12.5px;cursor:pointer;text-decoration:underline}
+
+  /* 设计表 */
+  .design table{margin:10px 0}
+  td .rid{font-weight:700;color:var(--accent);white-space:nowrap}
+  code{background:#f0ede9;border-radius:4px;padding:1px 5px;font-size:12.5px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+
+  /* 批评议程 */
+  .agenda .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:8px 0}
+  .agenda .q{font-size:14px}
+  .agenda .lean{font-size:13px;color:var(--accent);margin-top:4px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<span class="proto-tag">原型 · 一次性 · 供批评（#16）</span>
+<h1>双代币账本与订阅权益系统 · 原型 v1</h1>
+
+<div class="intro">
+  <p><b>这个原型回答的问题：</b>双代币经济的服务端形状——蓝瓶/红瓶账本怎么记（批次、月底过期、扣减顺序、并发安全）、订阅状态机怎么转（开通/续费/取消/过期/退款）、支付怎么下单发货（首发仅 Apple IAP）、退款坏账怎么收、每日上限与权益怎么配置化、账本怎么审计——<b>是否经得起真实场景的推敲</b>。模型写在下面这个可点的模拟器里：点一遍，比在纸上推理一遍更容易发现「我以为不是这样」。</p>
+  <p><b>怎么用：</b>第一屏是<b>当前状态</b>与<b>流水账</b>，每次点击后重渲染；「自由试手」随便乱点（包括故意搞破坏：并发双扣、通知重放、退款）；「走查」是七个预设场景，逐步点；最后的「设计草案 + 批评议程」是要拍板的部分。</p>
+  <p class="small muted"><b>已定前提（不在本原型讨论范围）：</b>#10 付费结构——订阅单档 连续包月 ¥15（蓝瓶月配 150）+ 周卡 ¥8（蓝瓶 40）；红瓶 = 充值 + 签到 5/日、永久；1 元 = 10 瓶；旗舰轮 5 瓶、超额标准轮 1 瓶；每日标准轮免费 15 / 订阅 60；权益分档（角色位 2→10、MemoryEvent 200→2,000、Pinned 2k→4k、密度上限 中→高）。#11 首发范围：支付仅 Apple IAP，微信/支付宝留接口。#7：全部数值服务端可配置。模拟时间记作 <b>M月·D日</b>，每月 30 天。</p>
+</div>
+
+<h2>① 当前状态</h2>
+<div class="state-grid">
+  <div class="st-card">
+    <h4>模拟日期</h4>
+    <div class="big" id="stDate">—</div>
+    <div class="st-row"><span class="k">今日标准轮</span><span id="stRounds">—</span></div>
+    <div class="st-row"><span class="k">今日签到</span><span id="stCheckin">—</span></div>
+  </div>
+  <div class="st-card">
+    <h4>订阅状态机</h4>
+    <div id="stSubStatus">—</div>
+    <div class="st-row"><span class="k">方案</span><span id="stSubPlan">—</span></div>
+    <div class="st-row"><span class="k">本期截止</span><span id="stSubEnd">—</span></div>
+    <div class="st-row"><span class="k">自动续费</span><span id="stSubRenew">—</span></div>
+  </div>
+  <div class="st-card">
+    <h4>权益档（由订阅状态推导）</h4>
+    <div class="st-row"><span class="k">档</span><span id="stTier">—</span></div>
+    <div class="st-row"><span class="k">角色位</span><span id="stSlots">—</span></div>
+    <div class="st-row"><span class="k">MemoryEvent / 档案</span><span id="stMem">—</span></div>
+    <div class="st-row"><span class="k">PinnedMemory</span><span id="stPin">—</span></div>
+    <div class="st-row"><span class="k">陪伴密度上限</span><span id="stDensity">—</span></div>
+  </div>
+</div>
+<div class="state-grid" style="grid-template-columns:1.2fr 1fr 1fr">
+  <div class="st-card">
+    <h4>钱包 · 蓝瓶批次（临期先扣）+ 红瓶</h4>
+    <div id="stLots">—</div>
+  </div>
+  <div class="st-card">
+    <h4>角色档案（角色位回收 = 软锁）</h4>
+    <div id="stProfiles">—</div>
+  </div>
+  <div class="st-card">
+    <h4>坏账与风险</h4>
+    <div id="stDebt">—</div>
+  </div>
+</div>
+
+<div class="happened" id="happened"><span class="muted small">还没有动作。点下面的按钮，或进走查场景。</span></div>
+
+<h3>流水账（append-only，余额 = 流水的物化）</h3>
+<div class="ledger-wrap">
+<table>
+  <thead><tr><th>#</th><th>日期</th><th>代币</th><th>变动</th><th>原因</th><th>引用（幂等键）</th><th>蓝余额</th><th>红余额</th></tr></thead>
+  <tbody id="ledgerBody"><tr><td colspan="8" class="muted">（空）</td></tr></tbody>
+</table>
+</div>
+
+<h2>② 自由试手</h2>
+
+<div class="btn-group">
+  <h4>对话消耗（代币只买峰值时刻）</h4>
+  <div class="btns">
+    <button onclick="act({type:'std_round'})">标准轮（占今日额度）</button>
+    <button onclick="act({type:'fill_daily'})">打满今日免费/订阅轮</button>
+    <button onclick="act({type:'over_standard'})">超额标准轮 · 1 瓶</button>
+    <button onclick="act({type:'flagship'})">旗舰轮 · 5 瓶</button>
+    <button class="danger" onclick="act({type:'concurrent_flagship'})">并发双旗舰（余额只够一轮时看）</button>
+  </div>
+</div>
+
+<div class="btn-group">
+  <h4>代币获得</h4>
+  <div class="btns">
+    <button onclick="act({type:'checkin'})">每日签到 · +5 红瓶</button>
+    <button onclick="act({type:'topup',pack:0})">充值 ¥6 = 60 瓶</button>
+    <button onclick="act({type:'topup',pack:1})">充值 ¥30 = 330 瓶</button>
+    <button onclick="act({type:'topup',pack:2})">充值 ¥68 = 780 瓶</button>
+    <button onclick="act({type:'topup',pack:3})">充值 ¥128 = 1,540 瓶</button>
+    <button class="danger" onclick="act({type:'replay_notification'})">重放最近一次苹果通知（幂等）</button>
+  </div>
+</div>
+
+<div class="btn-group">
+  <h4>订阅生命周期</h4>
+  <div class="btns">
+    <button onclick="act({type:'subscribe',plan:'monthly'})">开通连续包月 ¥15</button>
+    <button onclick="act({type:'subscribe',plan:'weekly'})">开通周卡 ¥8</button>
+    <button onclick="act({type:'renew'})">续费成功</button>
+    <button onclick="act({type:'cancel_renew'})">取消自动续费</button>
+    <button class="danger" onclick="act({type:'billing_fail'})">续费扣款失败</button>
+    <button onclick="act({type:'billing_recover'})">宽限期内恢复</button>
+    <button class="danger" onclick="act({type:'expire'})">到期（不续）</button>
+    <button class="danger" onclick="act({type:'refund_sub'})">苹果退款 · 订阅</button>
+    <button class="danger" onclick="act({type:'refund_topup'})">苹果退款 · 红瓶充值</button>
+  </div>
+</div>
+
+<div class="btn-group">
+  <h4>时间与审计</h4>
+  <div class="btns">
+    <button class="time" onclick="act({type:'next_day'})">跨天 →</button>
+    <button class="time" onclick="act({type:'goto_day',day:25})">跳到本月 25 号</button>
+    <button class="time" onclick="act({type:'month_end'})">跨过月末 → 次月 1 号（跑过期任务）</button>
+    <button class="time" onclick="act({type:'reconcile'})">账本对账</button>
+    <button class="time" onclick="act({type:'add_profile'})">新建角色档案</button>
+    <button class="time" onclick="resetAll()">重置全部</button>
+  </div>
+</div>
+
+<h2>③ 走查：七个场景</h2>
+<p class="small muted">每个场景从一个干净的初始状态开始。逐步点，看「刚刚发生」与流水账。</p>
+<div class="walk-tabs" id="walkTabs"></div>
+<div class="walk-desc" id="walkDesc"></div>
+<div class="walk-steps" id="walkSteps"></div>
+<div class="walk-explain" id="walkExplain"><span class="muted">点第一步开始。</span></div>
+<button class="walk-reset" onclick="startWalk(curWalk)">重置本场景</button>
+
+<h2>④ 设计草案（要拍板的形状）</h2>
+<div class="design">
+
+<h3>4.1 账本模型与并发安全</h3>
+<table>
+  <tr><th style="width:140px">件</th><th>形状</th></tr>
+  <tr><td><span class="rid">ledger_entry</span></td><td>只追加流水：<code>(entry_id, account_id, token 蓝|红, delta, reason_code, ref_id, blue_after, red_after, created_at)</code>。<b>余额永远可以由流水重放得出</b>；钱包行只是物化缓存。<code>UNIQUE(account_id, ref_id)</code> 是全部幂等的底座：支付 transactionId、客户端请求的 Idempotency-Key 都落在这里。</td></tr>
+  <tr><td><span class="rid">blue_lot</span></td><td>蓝瓶不是单个数字，是<b>批次</b>：<code>(lot_id, account_id, granted, remaining, expires_at, source)</code>。订阅发放即建档一个批次，到期日 = 发放所在自然月的月底 23:59（#10「月底过期」）。首发任一账号活跃批次 ≤2，模型成本几乎为零，但过期与退款追回的语义因此准确。</td></tr>
+  <tr><td><span class="rid">消耗顺序</span></td><td>蓝瓶先于红瓶；蓝瓶内部按 <code>expires_at</code> 升序（临期先扣），同到期按发放先后。不足部分接红瓶；红瓶仍不足 → <b>整体失败，无部分扣款</b>（旗舰轮 5 瓶不够就是不够，不拆）。</td></tr>
+  <tr><td><span class="rid">并发</span></td><td>单账户单写者：事务内 <code>SELECT ... FOR UPDATE</code> 锁账户钱包行，校验→扣批次→写流水→更新物化，同一事务提交。重试与并发都撞唯一约束或行锁，<b>不可能超扣、不可能负余额</b>。Go 服务端单进程内也可再加账户级 mutex 做第一道，DB 行锁是底线。</td></tr>
+  <tr><td><span class="rid">月底过期任务</span></td><td>双保险：每月 1 号批量任务扫描 <code>expires_at &lt; now</code> 的批次、写「月底过期」流水清零；消耗/读取路径上再做惰性校验（任务挂了也不会多发）。本原型「跨过月末」按钮即演示。</td></tr>
+</table>
+
+<h3>4.2 订阅状态机（连续包月与周卡共用一台，仅周期与配额不同）</h3>
+<table>
+  <tr><th>状态</th><th>含义</th><th>权益</th></tr>
+  <tr><td><code>free</code></td><td>未订阅（含从未开通）</td><td>免费档</td></tr>
+  <tr><td><code>active</code></td><td>生效中，自动续费开</td><td>订阅档</td></tr>
+  <tr><td><code>cancelled</code></td><td>已取消自动续费，本期仍有效</td><td><b>订阅档保留到期末</b></td></tr>
+  <tr><td><code>billing_retry</code></td><td>续费扣款失败，宽限期内（苹果官方也在重试）</td><td>订阅档暂保（宽限天数可配置，草案 3 天）</td></tr>
+  <tr><td><code>expired</code></td><td>到期未续</td><td>回落免费档</td></tr>
+  <tr><td><code>refunded</code></td><td>苹果退款</td><td><b>立即</b>回落免费档 + 追回</td></tr>
+</table>
+<table>
+  <tr><th>事件</th><th>前置状态</th><th>迁移</th><th>副作用</th></tr>
+  <tr><td>开通</td><td>free / expired</td><td>→ active</td><td>发蓝瓶批次（包月 150 / 周卡 40，到期=当月底）；权益升档；软锁角色解锁</td></tr>
+  <tr><td>续费成功</td><td>active / cancelled / billing_retry</td><td>→ active</td><td>周期延长；发新一批蓝瓶（到期=当月底，可与上批并存）</td></tr>
+  <tr><td>取消自动续费</td><td>active</td><td>→ cancelled</td><td>仅标记，<b>不动权益</b></td></tr>
+  <tr><td>扣款失败</td><td>active</td><td>→ billing_retry</td><td>记宽限截止日；接 Apple <code>DID_FAIL_TO_RENEW</code></td></tr>
+  <tr><td>宽限内恢复</td><td>billing_retry</td><td>→ active</td><td>—</td></tr>
+  <tr><td>到期</td><td>cancelled / billing_retry 超宽限</td><td>→ expired</td><td>权益回落免费档；超量角色位<b>软锁不删除</b>；<b>已发放蓝瓶不提前清零</b>，活到自然月底（见批评议程 2）</td></tr>
+  <tr><td>退款</td><td>active / cancelled / billing_retry</td><td>→ refunded</td><td>见 4.4</td></tr>
+</table>
+
+<h3>4.3 支付通道（首发仅 Apple IAP；微信/支付宝留接口）</h3>
+<table>
+  <tr><th style="width:140px">件</th><th>形状</th></tr>
+  <tr><td><span class="rid">Provider 接口</span></td><td><code>PaymentProvider: CreateOrder / VerifyAndFulfill / HandleNotification / Refund / QueryStatus</code>。微信支付、支付宝实现随 Android 版接入，下单与发货走<b>同一条 fulfillment 管线</b>。</td></tr>
+  <tr><td><span class="rid">Apple 下单发货</span></td><td>客户端 StoreKit 2 购买 → 拿 signed transaction（JWS）→ 服务端用 Apple 根证书验签 → <code>transactionId</code> 幂等发货（撞过就是重放，直接返回已发货）→ 流水 + 权益同事务落库。</td></tr>
+  <tr><td><span class="rid">状态机驱动</span></td><td>App Store Server Notifications V2：<code>DID_RENEW / DID_FAIL_TO_RENEW / EXPIRED / REFUND / GRACE_PERIOD</code> → 映射为上表事件。通知只是触发器，落库前一律再向 Apple 查一次最新状态（防伪造通知）。</td></tr>
+  <tr><td><span class="rid">order</span></td><td><code>(order_id, account_id, product_id, provider, provider_txn_id, status: created→paid→fulfilled | failed | refunded, created_at)</code>。发货与流水同事务。</td></tr>
+</table>
+
+<h3>4.4 退款与坏账</h3>
+<table>
+  <tr><th style="width:140px">件</th><th>形状</th></tr>
+  <tr><td><span class="rid">订阅退款</span></td><td>Apple <code>REFUND</code> 通知 → 定位原发放批次 → 权益<b>立即</b>回收（refunded）→ 批次 remaining 全部追回（写负流水）→ <b>已消耗部分记坏账</b>：余额永不为负，坏账单独记 <code>bad_debt(account_id, 瓶数, 金额, 源交易, status)</code>。</td></tr>
+  <tr><td><span class="rid">充值退款</span></td><td>同理：追回 min(红瓶余额, 充值包瓶数)，差额记坏账。</td></tr>
+  <tr><td><span class="rid">坏账处置</span></td><td>记 <code>risk_flag</code> + 累计坏账额；阈值（草案：累计 ≥¥30 或 ≥2 次）→ 限制该账号新的充值/订阅并进<b>人工复核队列</b>，不自动封号。Apple <code>CONSUMPTION_REQUEST</code> 回传消耗数据（蓝瓶消耗率是最有力的已消耗证据），帮苹果拒掉恶意退款。</td></tr>
+</table>
+
+<h3>4.5 每日上限与权益的服务端配置化</h3>
+<table>
+  <tr><th style="width:140px">件</th><th>形状</th></tr>
+  <tr><td><span class="rid">config 表</span></td><td><code>(key, value, version, updated_at)</code> + 进程内缓存，版本号变更即失效。每月复核（#3 决议）。key 草案：<code>flagship_cost=5</code>、<code>over_standard_cost=1</code>、<code>daily_rounds.free=15</code>、<code>daily_rounds.sub=60</code>、<code>checkin_red=5</code>、<code>packs=[6/60, 30/330, 68/780, 128/1540]</code>、<code>monthly.price=15, monthly.blue=150</code>、<code>weekly.price=8, weekly.blue=40</code>、<code>entitlements.free/sub={slots, memory_events, pinned_chars, density_cap}</code>、<code>billing_grace_days=3</code>。<b>改价格/改上限不动代码</b>。</td></tr>
+  <tr><td><span class="rid">每日计数</span></td><td><code>daily_counter(account_id, day, std_rounds_used)</code>，行 upsert 原子自增，按日自然翻篇、<b>没有重置任务</b>；时区定死 Asia/Shanghai。超限 → 引导代币抵扣（1 瓶/轮）或等次日。</td></tr>
+</table>
+
+<h3>4.6 审计与防刷（MVP 深度）</h3>
+<ul>
+  <li><b>流水即账</b>：每日对账任务——物化余额 vs 流水重放投影逐账户比对，批次口径 <code>Σremaining + Σ已过期 + Σ已消耗 = Σ已发放</code>。不一致即告警（本原型「账本对账」按钮演示同一逻辑）。</li>
+  <li><b>幂等兜底一切重试</b>：支付通知重放、客户端断网重发、任务重跑，全部撞 <code>UNIQUE(account_id, ref_id)</code>。</li>
+  <li><b>签到</b>：<code>(account_id, day)</code> 唯一约束，一天一次。</li>
+  <li><b>坏账 risk_flag</b> + 人工复核队列（见 4.4）。</li>
+  <li><b>只记录不自动处置</b>的异常信号：短时间高频充值退款、同设备多账号签到聚集。自动风控与设备指纹后置。</li>
+</ul>
+</div>
+
+<h2>⑤ 批评议程 · 九条（每条附我的倾向）</h2>
+<div class="agenda">
+  <div class="card"><div class="q"><b>1 · 蓝瓶按「自然月底」过期，与开通日错位。</b>25 号开通，首批 150 瓶 5 天后就过期（走查⑤可体验）。替代方案 = 发放起 30 天滚动过期。</div><div class="lean">倾向：首发按自然月（与 Tipsy 语义对齐、过期任务最简单、心智「月配」一致），首购转化与首月消耗数据出来后再评滚动。批次模型已预留临期先扣，改政策不改模型。</div></div>
+  <div class="card"><div class="q"><b>2 · 订阅到期后，已发放未用完的蓝瓶怎么处理？</b>提前清零（保守）还是活到自然月底（大方）？</div><div class="lean">倾向：活到自然月底。已给出的东西收回体感极差，#10 经济账里蓝瓶最坏成本 ¥2.3/月，买得起。</div></div>
+  <div class="card"><div class="q"><b>3 · 扣款失败宽限期要不要进 MVP？</b>宽限内权益保留 = 白用几天的成本；直接 expired = 误伤续费失败的真实用户（苹果卡单很常见）。</div><div class="lean">倾向：状态机保留 billing_retry，MVP 宽限 3 天权益不掉，对接 Apple GRACE_PERIOD / DID_FAIL_TO_RENEW。成本是个位数轮次的模型调用。</div></div>
+  <div class="card"><div class="q"><b>4 · 坏账处置力度。</b>余额为负（简单粗暴）还是坏账单列 + risk_flag（温和）？</div><div class="lean">倾向：余额永不为负、坏账单列；阈值（≥¥30 或 ≥2 次）进人工复核，不自动封号；CONSUMPTION_REQUEST 回传消耗数据让苹果自己拒恶意退款。独立开发者没有风控人力，别把误伤做成自动的。</div></div>
+  <div class="card"><div class="q"><b>5 · 权益回收时超量角色位 = 软锁不删除。</b>锁定的角色只读、不可新对话，重新订阅即解锁。</div><div class="lean">倾向确认。删除用户角色是不可逆伤害；软锁同时是续费动机。</div></div>
+  <div class="card"><div class="q"><b>6 · 蓝瓶用批次模型而不是「单余额 + 到期日」。</b></div><div class="lean">倾向批次：任一时刻活跃批 ≤2，成本几乎为零，但月底过期、退款追回、未来滚动过期三个语义全部自然成立；单余额模型在退款追回时说不清「追回的是哪个月给的」。</div></div>
+  <div class="card"><div class="q"><b>7 · 周卡蓝瓶 40 也按自然月底过期？</b>周卡 28 号开通，40 瓶 2 天后过期，卡还活着。</div><div class="lean">倾向：与月卡同规则，保持一致简单；边角案例记运营观察，周卡本质是 ¥8 试错装，预期 7 天内用完。</div></div>
+  <div class="card"><div class="q"><b>8 · 每日计数按 (account, day) 行原子自增、自然翻篇。</b>没有重置任务，时区定死 Asia/Shanghai。</div><div class="lean">倾向确认。跨时区用户看到的是北京时间 0 点翻篇，首发国内渠道可接受。</div></div>
+  <div class="card"><div class="q"><b>9 · 防刷深度。</b>MVP 只做幂等 + 签到唯一 + 苹果验签 + risk_flag + 信号日志，够不够？</div><div class="lean">倾向够：首发唯一可刷的免费供给是签到 5 红瓶（≈¥0.5/日），刷它的动机要等多设备养号才成立；那时风险信号日志已经有数据，再上设备指纹不迟。</div></div>
+</div>
+
+<script>
+/* ================= 纯逻辑模块：无 DOM，可整体抬进 Go 服务端 ================= */
+const CONFIG = {
+  packs:[{price:6,bottles:60},{price:30,bottles:330},{price:68,bottles:780},{price:128,bottles:1540}],
+  monthly:{price:15, blue:150, days:30},
+  weekly:{price:8, blue:40, days:7},
+  checkinRed:5, flagshipCost:5, overStandardCost:1,
+  billingGraceDays:3,
+  tiers:{
+    free:{dailyRounds:15, profileSlots:2, memoryEvents:200, pinnedK:2, densityCap:'中'},
+    sub:{dailyRounds:60, profileSlots:10, memoryEvents:2000, pinnedK:4, densityCap:'高'},
+  },
+};
+const SUB_STATUS = {free:'未订阅',active:'生效中',cancelled:'已取消续费',billing_retry:'宽限期（扣款失败）',expired:'已过期',refunded:'已退款'};
+
+function createEconomy(){
+  const S = {
+    month:1, day:1,
+    sub:{status:'free', plan:null, periodEnd:0, graceUntil:0, txn:null},
+    blueLots:[], red:0, lotSeq:1,
+    stdUsed:0, lastCheckinDay:0,
+    profiles:[{name:'角色 1',locked:false},{name:'角色 2',locked:false}], profSeq:3,
+    debts:[], riskFlag:false,
+    ledger:[], seq:1, txnSeq:1, lastTxn:null, lastPack:null,
+    events:[],
+  };
+  const tier = ()=> ['active','cancelled','billing_retry'].includes(S.sub.status)?'sub':'free';
+  const ent = ()=> CONFIG.tiers[tier()];
+  const abs = ()=> (S.month-1)*30 + S.day;
+  const fmtAbs = a=> 'M'+Math.ceil(a/30)+'·D'+(((a-1)%30)+1);
+  const date = ()=> 'M'+S.month+'·D'+S.day;
+  const blueTotal = ()=> S.blueLots.reduce((a,l)=>a+l.remaining,0);
+  function ev(m,bad){ S.events.push({m, bad:!!bad}); }
+  function entry(token,delta,reason,ref){
+    S.ledger.push({id:S.seq++, date:date(), token, delta, reason, ref:ref||'—', blue:blueTotal(), red:S.red});
+  }
+  function grantBlue(amount, source){
+    const lot = {id:'B'+(S.lotSeq++), granted:amount, remaining:amount, expMonth:S.month, source};
+    S.blueLots.push(lot);
+    entry('蓝瓶','+'+amount, source, 'grant-'+lot.id);
+    ev('蓝瓶批次 '+lot.id+' 到账：+'+amount+'（'+source+'，M'+S.month+' 月底过期）。');
+  }
+  function spend(cost, label, quiet){
+    const total = blueTotal()+S.red;
+    if (total < cost){ if(!quiet) ev(label+'：需 '+cost+' 瓶，全部余额只有 '+total+' 瓶——整体失败，无部分扣款。', true); return false; }
+    let need = cost;
+    S.blueLots.sort((a,b)=> a.expMonth-b.expMonth || a.id.localeCompare(b.id));
+    const used=[];
+    for (const l of S.blueLots){ if(need<=0) break; const t=Math.min(l.remaining,need); if(t>0){ l.remaining-=t; need-=t; used.push(l.id+'×'+t); } }
+    const blueUsed = cost-need;
+    if (blueUsed>0) entry('蓝瓶','-'+blueUsed, label+(used.length>1?'（'+used.join(' → ')+'）':''));
+    if (need>0){ S.red-=need; entry('红瓶','-'+need, label+'（蓝尽接红）'); }
+    S.blueLots = S.blueLots.filter(l=>l.remaining>0);
+    if(!quiet) ev(label+'：扣 '+cost+' 瓶（蓝 '+blueUsed+' + 红 '+need+'）。'+(used.length>1?'扣减顺序 '+used.join(' → ')+'：临期先扣、同到期按发放先后。':''));
+    return true;
+  }
+  function revoke(reason){
+    const cap = CONFIG.tiers.free.profileSlots;
+    let kept=0, locked=0;
+    S.profiles.forEach(p=>{ if(!p.locked){ kept++; if(kept>cap){ p.locked=true; locked++; } } });
+    ev(reason+'：权益回落免费档（日轮 '+CONFIG.tiers.sub.dailyRounds+'→'+CONFIG.tiers.free.dailyRounds+'、角色位 →'+cap+'、MemoryEvent →'+CONFIG.tiers.free.memoryEvents+'、Pinned →2k、密度上限 →中）。'
+      +(locked?'超出角色位的 '+locked+' 个角色<b>软锁</b>：只读、不可新对话、不删除，重新订阅即解锁。':'')
+      +'已发放蓝瓶批次不提前清零，活到自然月底。', locked>0);
+  }
+
+  const actions = {
+    std_round(){
+      const lim = ent().dailyRounds;
+      if (S.stdUsed>=lim){ ev('今日标准轮 '+lim+' 轮已用完（'+tier()+' 档，配置 daily_rounds.'+tier()+'）。可花 1 瓶走超额，或等次日翻篇。', true); return; }
+      S.stdUsed++;
+      ev('标准轮 +1（今日 '+S.stdUsed+'/'+lim+'）。占每日额度，不占代币、不写流水。');
+    },
+    fill_daily(){
+      const lim = ent().dailyRounds;
+      S.stdUsed = lim;
+      ev('今日标准轮打满 '+lim+'/'+lim+'（'+(tier()==='sub'?'订阅':'免费')+'档）。');
+    },
+    over_standard(){ spend(CONFIG.overStandardCost,'超额标准轮 · 1 瓶'); },
+    flagship(){ spend(CONFIG.flagshipCost,'旗舰轮 · 5 瓶'); },
+    flagship_until_blue_out(){
+      let n=0;
+      while (blueTotal()>=CONFIG.flagshipCost){ if(!spend(CONFIG.flagshipCost,'旗舰轮（连打）',true)) break; n++; }
+      ev('连打 '+n+' 轮旗舰轮，蓝瓶全部打空（剩余红瓶 '+S.red+'）。看流水里蓝瓶批次的扣减顺序。');
+    },
+    concurrent_flagship(){
+      ev('两个旗舰轮请求同时到达（当前余额 蓝'+blueTotal()+' + 红'+S.red+'）。服务端对账户钱包行 SELECT ... FOR UPDATE，两事务串行化：');
+      ev('事务 A 获锁 → 校验 → 扣减 → 提交。');
+      const a = spend(CONFIG.flagshipCost,'旗舰轮（并发 A）');
+      ev('事务 B 等到锁 → 重新校验余额 →');
+      const b = spend(CONFIG.flagshipCost,'旗舰轮（并发 B）');
+      ev(a&&b ? '两轮都成功（余额够两轮，各扣各的）。' : (a||b ? '结果：一成一败。余额只够一轮时绝不超扣、绝不出现负余额——行锁 + 事务是底线。' : '两轮都失败：余额不足一轮。'));
+    },
+    checkin(){
+      const today = abs();
+      if (S.lastCheckinDay===today){ ev('今天已签到——(账号, 日) 唯一约束拦截。防刷的第一道就是数据库约束，不是应用逻辑。', true); return; }
+      S.lastCheckinDay = today; S.red += CONFIG.checkinRed;
+      entry('红瓶','+'+CONFIG.checkinRed,'每日签到','checkin-'+today);
+      ev('签到成功：红瓶 +'+CONFIG.checkinRed+'（永不过期）。');
+    },
+    topup(a){
+      const p = CONFIG.packs[a.pack];
+      const txn = 'appl-txn-'+(S.txnSeq++);
+      S.red += p.bottles; S.lastTxn = txn; S.lastPack = {price:p.price, bottles:p.bottles, txn};
+      entry('红瓶','+'+p.bottles,'充值 ¥'+p.price, txn);
+      ev('Apple 验签通过（'+txn+'），订单发货：红瓶 +'+p.bottles+'（¥'+p.price+'）。流水与订单同事务落库。');
+    },
+    replay_notification(){
+      if (!S.lastTxn){ ev('还没有任何支付交易可重放。', true); return; }
+      ev('Apple 通知重放（'+S.lastTxn+'）：UNIQUE(account_id, ref_id) 命中——该 transactionId 已发货，<b>幂等忽略</b>。余额与权益不变，流水不增。');
+    },
+    subscribe(a){
+      if (tier()==='sub'){ ev('已在订阅中（'+SUB_STATUS[S.sub.status]+'），重复开通被忽略。', true); return; }
+      const c = a.plan==='weekly'?CONFIG.weekly:CONFIG.monthly;
+      const txn = 'appl-txn-'+(S.txnSeq++);
+      S.sub = {status:'active', plan:a.plan, periodEnd:abs()+c.days, graceUntil:0, txn};
+      S.lastTxn = txn;
+      ev('Apple 验签通过（'+txn+'）：'+(a.plan==='weekly'?'周卡 ¥8':'连续包月 ¥15')+' 开通，本期至 '+fmtAbs(S.sub.periodEnd)+'，状态 free → active。');
+      grantBlue(c.blue, a.plan==='weekly'?'周卡发放':'订阅月配');
+      let un=0; S.profiles.forEach(p=>{ if(p.locked){ p.locked=false; un++; } });
+      ev('权益升订阅档：日轮 →'+CONFIG.tiers.sub.dailyRounds+'、角色位 →'+CONFIG.tiers.sub.profileSlots+'、MemoryEvent →'+CONFIG.tiers.sub.memoryEvents+'/档案、Pinned →4k、密度上限 →高。'+(un?'此前软锁的 '+un+' 个角色已解锁。':''));
+    },
+    renew(){
+      if (!['active','cancelled','billing_retry'].includes(S.sub.status)){ ev('当前状态（'+SUB_STATUS[S.sub.status]+'）没有可续的订阅。', true); return; }
+      const c = S.sub.plan==='weekly'?CONFIG.weekly:CONFIG.monthly;
+      S.sub.status='active';
+      S.sub.periodEnd = Math.max(S.sub.periodEnd, abs()) + c.days;
+      S.lastTxn = 'appl-txn-'+(S.txnSeq++);
+      ev('续费扣款成功（'+S.lastTxn+'，Apple DID_RENEW）：'+SUB_STATUS[S.sub.status]+'，本期延至 '+fmtAbs(S.sub.periodEnd)+'。');
+      grantBlue(c.blue,'续费发放（与在效批次并存，各算各的到期）');
+    },
+    cancel_renew(){
+      if (S.sub.status!=='active'){ ev('只有 active 能取消自动续费（当前 '+SUB_STATUS[S.sub.status]+'）。', true); return; }
+      S.sub.status='cancelled';
+      ev('已取消自动续费：active → cancelled。<b>权益不动</b>，保留到本期末 '+fmtAbs(S.sub.periodEnd)+'。');
+    },
+    billing_fail(){
+      if (S.sub.status!=='active'){ ev('只有 active 会遭遇续费扣款失败（当前 '+SUB_STATUS[S.sub.status]+'）。', true); return; }
+      S.sub.status='billing_retry';
+      S.sub.graceUntil = abs()+CONFIG.billingGraceDays;
+      ev('续费扣款失败（Apple DID_FAIL_TO_RENEW）：active → billing_retry。宽限 '+CONFIG.billingGraceDays+' 天（至 '+fmtAbs(S.sub.graceUntil)+'）内权益不掉——苹果官方也在重试扣款。', true);
+    },
+    billing_recover(){
+      if (S.sub.status!=='billing_retry'){ ev('当前不在宽限期（'+SUB_STATUS[S.sub.status]+'）。', true); return; }
+      S.sub.status='active';
+      ev('宽限期内扣款恢复：billing_retry → active。');
+    },
+    expire(){
+      if (!['cancelled','billing_retry'].includes(S.sub.status)){ ev('到期只发生在 cancelled / billing_retry（当前 '+SUB_STATUS[S.sub.status]+'）。', true); return; }
+      S.sub.status='expired';
+      revoke('到期不续（Apple EXPIRED）：'+SUB_STATUS.cancelled+'/billing_retry → expired');
+    },
+    refund_sub(){
+      if (tier()!=='sub'){ ev('没有生效中的订阅可退（当前 '+SUB_STATUS[S.sub.status]+'）。', true); return; }
+      let claw=0, consumed=0;
+      for (const l of S.blueLots){ claw+=l.remaining; consumed+=l.granted-l.remaining; }
+      S.blueLots=[];
+      if (claw>0) entry('蓝瓶','-'+claw,'退款追回（批次清零）', S.sub.txn);
+      if (consumed>0){ S.debts.push({bottles:consumed, yuan:(consumed/10).toFixed(1), ref:S.sub.txn}); S.riskFlag=true; }
+      const price = S.sub.plan==='weekly'?CONFIG.weekly.price:CONFIG.monthly.price;
+      S.sub.status='refunded';
+      ev('Apple REFUND：退回用户 ¥'+price+'。未消耗蓝瓶 '+claw+' 瓶已追回（负流水）；已消耗 '+consumed+' 瓶追不回——<b>记坏账 ¥'+(consumed/10).toFixed(1)+' + risk_flag</b>。余额永不为负，坏账单列进人工复核队列。', consumed>0);
+      revoke('退款回收：→ refunded');
+    },
+    refund_topup(){
+      if (!S.lastPack){ ev('还没有可退的充值。', true); return; }
+      const p = S.lastPack;
+      const claw = Math.min(S.red, p.bottles);
+      S.red -= claw;
+      entry('红瓶','-'+claw,'充值退款追回', p.txn);
+      const short = p.bottles - claw;
+      if (short>0){ S.debts.push({bottles:short, yuan:(short/10).toFixed(1), ref:p.txn}); S.riskFlag=true; }
+      ev('充值退款 ¥'+p.price+'：追回红瓶 '+claw+' 瓶'+(short>0?'；已消耗 '+short+' 瓶记坏账 ¥'+(short/10).toFixed(1)+' + risk_flag。':'，无坏账。'), short>0);
+      S.lastPack = null;
+    },
+    next_day(){
+      if (S.day>=30){ ev('本月已到 30 号，请用「跨过月末」。', true); return; }
+      S.day++; S.stdUsed=0;
+      ev('跨天 → '+date()+'：daily_counter 按 (账号, 日) 翻篇（今日 0/'+ent().dailyRounds+'），签到可再来一次。没有任何重置任务。');
+      if (S.sub.status==='billing_retry' && abs()>S.sub.graceUntil){
+        S.sub.status='expired';
+        revoke('宽限 '+CONFIG.billingGraceDays+' 天耗尽：billing_retry → expired');
+      }
+    },
+    goto_day(a){
+      if (S.day>=a.day){ ev('只能往后跳。', true); return; }
+      S.day = a.day;
+      ev('时间来到 '+date()+'。');
+    },
+    month_end(){
+      S.month++; S.day=1; S.stdUsed=0;
+      ev('跨过月末 → '+date()+'，每日/每月任务启动：');
+      const doomed = S.blueLots.filter(l=>l.expMonth < S.month);
+      const total = doomed.reduce((a,l)=>a+l.remaining,0);
+      if (!doomed.length || total===0){ ev('过期任务扫描：无到期批次。'); return; }
+      S.blueLots = S.blueLots.filter(l=>l.expMonth>=S.month);
+      entry('蓝瓶','-'+total,'月底过期（过期任务）','job-expire-M'+(S.month-1));
+      ev('批次 '+doomed.map(l=>l.id).join('、')+' 到期清零：'+total+' 瓶写「月底过期」流水。消耗路径上另有惰性校验兜底，任务挂了也不会多发。', true);
+    },
+    reconcile(){
+      let b=0,r=0;
+      for (const e of S.ledger){ const d=parseInt(e.delta,10); if(e.token==='蓝瓶') b+=d; else r+=d; }
+      const ok = (b===blueTotal() && r===S.red);
+      ev('对账：流水重放 → 蓝 '+b+' vs 物化 '+blueTotal()+'；红 '+r+' vs 物化 '+S.red+'。'+(ok?'<b>一致 ✓</b>——每日对账任务跑的就是这个，不一致即告警。':'<b>不一致 ✗ 告警！</b>'), !ok);
+    },
+    add_profile(){
+      const cap = ent().profileSlots;
+      const activeN = S.profiles.filter(p=>!p.locked).length;
+      if (activeN>=cap){ ev('角色位已满（'+activeN+'/'+cap+'，'+tier()+' 档）。'+(tier()==='free'?'订阅可升至 '+CONFIG.tiers.sub.profileSlots+' 个。':''), true); return; }
+      S.profiles.push({name:'角色 '+(S.profSeq++), locked:false});
+      ev('新建角色档案（现 '+(activeN+1)+'/'+cap+'）。');
+    },
+  };
+
+  return {
+    S,
+    helpers:{ tier, ent, blueTotal, fmtAbs },
+    dispatch(a){ S.events=[]; (actions[a.type]||(()=>ev('未知动作',true)))(a); },
+  };
+}
+
+/* ================= 页面外壳（一次性，不值得抬走） ================= */
+const $ = id=>document.getElementById(id);
+let E = createEconomy();
+
+function act(a){ E.dispatch(a); render(); }
+function resetAll(){ E=createEconomy(); curWalk=-1; renderWalkTabs(); $('walkDesc').innerHTML=''; $('walkSteps').innerHTML=''; $('walkExplain').innerHTML='<span class="muted">点第一步开始。</span>'; render(); }
+
+function render(){
+  const S=E.S, H=E.helpers, en=H.ent();
+  $('stDate').textContent = 'M'+S.month+' · D'+S.day;
+  $('stRounds').textContent = S.stdUsed+' / '+en.dailyRounds;
+  $('stCheckin').textContent = S.lastCheckinDay===((S.month-1)*30+S.day) ? '已签' : '未签';
+  $('stSubStatus').innerHTML = '<span class="chip '+S.sub.status+'">'+SUB_STATUS[S.sub.status]+'</span>';
+  $('stSubPlan').textContent = S.sub.plan? (S.sub.plan==='weekly'?'周卡 ¥8':'连续包月 ¥15') : '—';
+  $('stSubEnd').textContent = S.sub.plan? H.fmtAbs(S.sub.periodEnd) : '—';
+  $('stSubRenew').textContent = S.sub.status==='active'?'开':(S.sub.status==='cancelled'?'已取消':'—');
+  $('stTier').textContent = H.tier()==='sub'?'订阅档':'免费档';
+  $('stSlots').textContent = en.profileSlots+' 个';
+  $('stMem').textContent = en.memoryEvents;
+  $('stPin').textContent = en.pinnedK+'k 字符';
+  $('stDensity').textContent = en.densityCap;
+  // 钱包
+  let w='';
+  if (!S.blueLots.length) w+='<div class="small muted">蓝瓶：无批次</div>';
+  for (const l of S.blueLots) w+='<div class="lot"><span><b>'+l.id+'</b> 剩 '+l.remaining+'/'+l.granted+'（'+l.source+'）</span><span class="exp">M'+l.expMonth+' 底过期</span></div>';
+  w+='<div class="red-bal"><span><b>红瓶</b>（永久）</span><span>'+S.red+'</span></div>';
+  w+='<div class="st-row" style="margin-top:6px"><span class="k">合计</span><span><b>'+(H.blueTotal()+S.red)+' 瓶</b></span></div>';
+  $('stLots').innerHTML = w;
+  // 角色
+  $('stProfiles').innerHTML = S.profiles.map(p=>'<div class="prof"><span>'+p.name+'</span>'+(p.locked?'<span class="locked">软锁 · 只读</span>':'<span class="muted small">可对话</span>')+'</div>').join('');
+  // 坏账
+  let d = S.riskFlag?'<div style="margin-bottom:6px"><span class="risk">risk_flag</span> <span class="small muted">限制新充值/订阅，进人工复核</span></div>':'';
+  d += S.debts.length? S.debts.map(x=>'<div class="debt">坏账 '+x.bottles+' 瓶 ≈ ¥'+x.yuan+'（'+x.ref+'）</div>').join('') : '<span class="muted small">无坏账</span>';
+  $('stDebt').innerHTML = d;
+  // 刚刚发生
+  $('happened').innerHTML = S.events.length? S.events.map(e=>'<div class="ev'+(e.bad?' bad':'')+'">'+(e.bad?'⚠ ':'')+e.m+'</div>').join('') : '<span class="muted small">（无变化）</span>';
+  // 流水
+  const rows = S.ledger.slice(-80).reverse().map(e=>'<tr><td class="num">'+e.id+'</td><td class="num">'+e.date+'</td><td class="tok-'+(e.token==='蓝瓶'?'blue':'red')+'">'+e.token+'</td><td class="num">'+e.delta+'</td><td>'+e.reason+'</td><td class="ref">'+e.ref+'</td><td class="num">'+e.blue+'</td><td class="num">'+e.red+'</td></tr>').join('');
+  $('ledgerBody').innerHTML = rows || '<tr><td colspan="8" class="muted">（空）</td></tr>';
+}
+
+/* 走查 */
+const WALKS = [
+  { title:'① 免费用户的一天', desc:'免费档的完整一天：15 轮打满 → 超额要代币 → 签到拿 5 红瓶 → 超额成功 → 跨天翻篇。看点：每日计数与签到唯一约束。',
+    steps:[
+      {label:'打满今日免费轮', act:{type:'fill_daily'}, ex:'15 轮上限来自服务端配置 daily_rounds.free=15——改配置不改代码（#7 价格表可配置化的同一机制）。'},
+      {label:'再打一轮标准轮', act:{type:'std_round'}, ex:'超限被拒。出路只有代币抵扣或等明天——这就是 #7 要的「每日轮数上限 + 点数抵扣」。'},
+      {label:'超额标准轮（失败）', act:{type:'over_standard'}, ex:'一瓶都没有：整体失败，无部分扣款。免费用户此刻唯一的免费出路是签到。'},
+      {label:'每日签到', act:{type:'checkin'}, ex:'+5 红瓶（永不过期）。签到底层是 (账号, 日) 唯一约束。'},
+      {label:'再签到一次（被拦）', act:{type:'checkin'}, ex:'重复签到撞唯一约束——防刷的第一道是数据库约束，不是应用层判断。'},
+      {label:'超额标准轮（成功）', act:{type:'over_standard'}, ex:'红瓶 -1。代币只买峰值时刻，日常对话不要钱（#10 的用途边界）。'},
+      {label:'跨天', act:{type:'next_day'}, ex:'计数与签到按日翻篇：daily_counter 的 key 里带日期，没有重置任务。'},
+    ]},
+  { title:'② 订阅 happy path', desc:'连续包月全链路：验签发货 → 权益升档 + 蓝瓶批次到账 → 消耗先扣蓝 → 月末批次过期 → 续费发新批。',
+    steps:[
+      {label:'开通连续包月 ¥15', act:{type:'subscribe',plan:'monthly'}, ex:'StoreKit 2 的 JWS 服务端验签、transactionId 幂等发货、流水与权益同事务。蓝瓶批次 B1（150）到账，到期=当月底。'},
+      {label:'旗舰轮 · 5 瓶', act:{type:'flagship'}, ex:'5 瓶全走蓝瓶批次——蓝先扣，红不动。'},
+      {label:'超额标准轮 · 1 瓶', act:{type:'over_standard'}, ex:'1 瓶也走蓝瓶。订阅 60 轮的日内额度另算，这是额度之外的抵扣。'},
+      {label:'打满今日轮', act:{type:'fill_daily'}, ex:'订阅档上限 60（配置 daily_rounds.sub=60）。'},
+      {label:'跨过月末', act:{type:'month_end'}, ex:'B1 剩余到期清零，写「月底过期」流水。这就是月底过期的代价面——囤不住。'},
+      {label:'续费成功', act:{type:'renew'}, ex:'新批次到账（到期=新月月底），周期延长 30 天。若旧批还有剩余，会先被月末任务清掉——开通日错位见批评议程 1。'},
+    ]},
+  { title:'③ 批次并存与扣减顺序', desc:'周卡开通又续费，两个蓝瓶批次并存；消耗「临期先扣、同到期按发放先后」；蓝瓶打空后红瓶接扣。',
+    steps:[
+      {label:'开通周卡 ¥8', act:{type:'subscribe',plan:'weekly'}, ex:'批次 B1（40 瓶）到账。'},
+      {label:'周卡续费', act:{type:'renew'}, ex:'批次 B2（40 瓶）到账——两批并存，各自 40。'},
+      {label:'旗舰轮 · 5 瓶', act:{type:'flagship'}, ex:'全走 B1：同到期按发放先后。'},
+      {label:'充值 ¥6 = 60 瓶', act:{type:'topup',pack:0}, ex:'红瓶 60 垫底，蓝瓶照旧先扣。'},
+      {label:'连打旗舰轮，打空蓝瓶', act:{type:'flagship_until_blue_out'}, ex:'看流水：B1 耗尽后才动 B2——扣减顺序在流水里一清二楚。'},
+      {label:'再一轮旗舰轮', act:{type:'flagship'}, ex:'蓝瓶空了：红瓶接扣（流水注明「蓝尽接红」）。'},
+    ]},
+  { title:'④ 取消与到期：权益回收 + 角色位软锁', desc:'订阅中建满 5 个角色 → 取消自动续费（权益不动）→ 到期 → 免费档回收：超出的 3 个角色软锁不删除；蓝瓶活到月底。',
+    steps:[
+      {label:'开通连续包月 ¥15', act:{type:'subscribe',plan:'monthly'}, ex:'角色位升到 10。'},
+      {label:'新建角色（3/10）', act:{type:'add_profile'}, ex:''},
+      {label:'新建角色（4/10）', act:{type:'add_profile'}, ex:''},
+      {label:'新建角色（5/10）', act:{type:'add_profile'}, ex:'5 个角色都在免费档装不下的位置上了。'},
+      {label:'取消自动续费', act:{type:'cancel_renew'}, ex:'cancelled 只是标记：日轮仍 60、角色位仍 10、消耗照常。'},
+      {label:'旗舰轮（照常）', act:{type:'flagship'}, ex:'取消 ≠ 立刻失去，权益保留到本期末。'},
+      {label:'到期（不续）', act:{type:'expire'}, ex:'回落免费档：角色位 10→2，超出 3 个软锁（只读不可新对话、不删除）；蓝瓶批次不提前清零。'},
+      {label:'跨过月末', act:{type:'month_end'}, ex:'此刻蓝瓶才被自然月底清掉（批评议程 2 的倾向）。'},
+    ]},
+  { title:'⑤ 开通日与月底错位', desc:'25 号才开通包月：150 瓶的批次 5 天后就到期。「自然月底过期」的痛点演示——这是批评议程第 1 条要你拍板的。',
+    steps:[
+      {label:'时间跳到 25 号', act:{type:'goto_day',day:25}, ex:''},
+      {label:'开通连续包月 ¥15', act:{type:'subscribe',plan:'monthly'}, ex:'批次到期日 = 发放所在自然月的月底：M1 底。还剩 5 天。'},
+      {label:'旗舰轮 · 5 瓶', act:{type:'flagship'}, ex:'正常消耗。'},
+      {label:'跨过月末', act:{type:'month_end'}, ex:'剩余 ~145 瓶只活了 5 天就清零——用户会骂吗？替代方案（发放起 30 天滚动）与我的倾向见批评议程 1。'},
+    ]},
+  { title:'⑥ 退款与坏账', desc:'开通 → 消耗 → 苹果退款：权益立即回收、未消耗蓝瓶追回、已消耗记坏账 + risk_flag。余额永不为负。',
+    steps:[
+      {label:'开通连续包月 ¥15', act:{type:'subscribe',plan:'monthly'}, ex:''},
+      {label:'旗舰轮 · 5 瓶', act:{type:'flagship'}, ex:''},
+      {label:'旗舰轮 · 5 瓶', act:{type:'flagship'}, ex:'已消耗 10 瓶——这部分将成为坏账。'},
+      {label:'苹果退款 · 订阅', act:{type:'refund_sub'}, ex:' refunded：未消耗 140 瓶追回（负流水）；已消耗 10 瓶记坏账 ¥1.0 + risk_flag；权益立即回落免费档。'},
+      {label:'账本对账', act:{type:'reconcile'}, ex:'退款追回也走流水，所以账永远闭合。'},
+    ]},
+  { title:'⑦ 并发与幂等', desc:'余额只够一轮时两轮并发旗舰：行锁串行化、一成一败；苹果通知重放被唯一约束幂等吞掉。',
+    steps:[
+      {label:'每日签到（+5 红瓶）', act:{type:'checkin'}, ex:'全部家当 = 5 瓶 = 刚好一轮旗舰。'},
+      {label:'并发双旗舰', act:{type:'concurrent_flagship'}, ex:'A 获锁成功，B 等到锁后重新校验：余额不足，失败。无超扣、无负余额。'},
+      {label:'再并发一次', act:{type:'concurrent_flagship'}, ex:'余额 0：两轮都失败。'},
+      {label:'充值 ¥6 = 60 瓶', act:{type:'topup',pack:0}, ex:'产生一笔真实交易 appl-txn-N。'},
+      {label:'重放苹果通知', act:{type:'replay_notification'}, ex:'同一 transactionId 再投递：UNIQUE(account_id, ref_id) 命中，幂等忽略——断网重发、苹果重推、任务重跑全都这待遇。'},
+      {label:'账本对账', act:{type:'reconcile'}, ex:'流水重放 = 物化余额，闭合。'},
+    ]},
+];
+let curWalk=-1, curStep=0;
+function renderWalkTabs(){
+  $('walkTabs').innerHTML = WALKS.map((w,i)=>'<button data-i="'+i+'" class="'+(i===curWalk?'active':'')+'">'+w.title+'</button>').join('');
+  $('walkTabs').querySelectorAll('button').forEach(b=>b.onclick=()=>startWalk(+b.dataset.i));
+}
+function startWalk(i){
+  E = createEconomy(); curWalk=i; curStep=0;
+  renderWalkTabs(); renderWalk(); render();
+  $('walkExplain').innerHTML='<span class="muted">从第一步开始点。</span>';
+}
+function renderWalk(){
+  if (curWalk<0) return;
+  const w = WALKS[curWalk];
+  $('walkDesc').textContent = w.desc;
+  $('walkSteps').innerHTML = w.steps.map((s,k)=>'<div class="walk-step'+(k<curStep?' done':'')+'"><span class="n">'+(k<curStep?'✓':(k+1))+'</span><button data-k="'+k+'" '+(k!==curStep?'disabled':'')+'>'+s.label+'</button><span class="se">'+(k===curStep?'← 下一步':(k<curStep?'已执行':''))+'</span></div>').join('');
+  $('walkSteps').querySelectorAll('button').forEach(b=>b.onclick=()=>runStep(+b.dataset.k));
+}
+function runStep(k){
+  if (k!==curStep) return;
+  const s = WALKS[curWalk].steps[k];
+  E.dispatch(s.act); curStep++;
+  render(); renderWalk();
+  $('walkExplain').innerHTML = s.ex ? '<b>'+s.label+'：</b>'+s.ex : '<span class="muted">（看「刚刚发生」与流水。）</span>';
+}
+
+renderWalkTabs();
+render();
+</script>
+</body>
+</html>
