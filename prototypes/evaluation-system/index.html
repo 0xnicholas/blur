@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>防 AI 味评估体系 · 原型 v1</title>
+<style>
+  :root{
+    --accent:#5b3df5; --accent-soft:#efeaff;
+    --ink:#24201f; --muted:#8a8380; --line:#e8e2dc;
+    --ok:#2f7d4f; --ok-bg:#e9f5ec;
+    --warn:#b3560a; --warn-bg:#fdf3e4;
+    --bad:#b3352b; --bad-bg:#fdeceb;
+    --log:#5a6b7a; --log-bg:#eef3f6;
+    --card:#fbf9f7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#f4f1ee;color:var(--ink);
+       font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+       line-height:1.65;font-size:15px}
+  .wrap{max-width:980px;margin:0 auto;padding:40px 24px 80px}
+  h1{font-size:26px;margin:6px 0 10px;line-height:1.3}
+  h2{font-size:19px;margin:44px 0 14px;padding-top:26px;border-top:1px solid var(--line)}
+  h3{font-size:16px;margin:22px 0 8px}
+  p{margin:8px 0}
+  ul{margin:8px 0;padding-left:22px}
+  li{margin:4px 0}
+  .proto-tag{display:inline-block;background:var(--bad-bg);color:var(--bad);
+    font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;letter-spacing:.02em}
+  .intro{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px;margin:18px 0}
+  .intro b{color:var(--accent)}
+  .preset-box{background:var(--accent-soft);border:1px solid #d9cdfa;border-radius:12px;padding:14px 18px;margin:14px 0;font-size:14px}
+  .muted{color:var(--muted)}
+  .muted.small, .small{font-size:13px}
+
+  table{width:100%;border-collapse:collapse;font-size:13.5px;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{background:var(--card);font-size:12.5px;color:var(--muted);letter-spacing:.03em}
+  tr:last-child td{border-bottom:none}
+  td .rid{font-weight:700;color:var(--accent);white-space:nowrap}
+
+  .chip{display:inline-block;font-size:11.5px;font-weight:700;border-radius:6px;padding:2px 8px;white-space:nowrap}
+  .chip.ok{background:var(--ok-bg);color:var(--ok)}
+  .chip.warn{background:var(--warn-bg);color:var(--warn)}
+  .chip.bad{background:var(--bad-bg);color:var(--bad)}
+  .chip.grey{background:#f0ede9;color:var(--muted)}
+  .chip.logged{background:var(--log-bg);color:var(--log)}
+
+  /* 管线模拟 */
+  .sim{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .statusbar{display:flex;flex-wrap:wrap;gap:14px;background:var(--card);border:1px solid var(--line);
+    border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:13.5px}
+  .statusbar b{color:var(--accent)}
+  .btn-row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+  .btn-row button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 14px;font-size:13.5px;cursor:pointer}
+  .btn-row button:hover{border-color:var(--accent);color:var(--accent)}
+  .btn-row button.danger{border-color:#e7b6b2;color:var(--bad)}
+  .btn-row button.danger:hover{background:var(--bad-bg)}
+  .btn-row .sep{flex-basis:100%;height:0}
+  .alerts{margin-top:12px}
+  .alert{border-radius:10px;padding:9px 14px;margin:6px 0;font-size:13.5px}
+  .alert.instant{background:var(--bad-bg);color:var(--bad);border:1px solid #e7b6b2}
+  .alert.daily{background:var(--warn-bg);color:var(--warn);border:1px solid #ecd3ae}
+  .alert.none{background:var(--ok-bg);color:var(--ok)}
+  .stream{background:#26221f;color:#d8d0c8;border-radius:10px;padding:12px 16px;font-size:12.5px;
+    line-height:1.8;margin-top:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;max-height:220px;overflow-y:auto}
+  .stream .sev{color:#ff9d8f}
+  .stream .corr{color:#a9c8ff}
+  .stream .day-h{color:#a78bfa;font-weight:700}
+
+  /* 看板 */
+  .board td.num{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;white-space:nowrap}
+  .index-box{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+  .index-cell{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px}
+  .index-cell .v{font-size:20px;font-weight:700;margin:2px 0}
+  .index-cell .k{font-size:12px;color:var(--muted)}
+
+  /* 回归台 */
+  .bench{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .gates{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+  .gate{border-radius:10px;padding:10px 14px;font-size:13px;border:1px solid var(--line)}
+  .gate.pass{background:var(--ok-bg);border-color:#bfe3cc}
+  .gate.fail{background:var(--bad-bg);border-color:#e7b6b2}
+  .gate .gt{font-weight:700}
+  .case-pass{color:var(--ok);font-weight:700}
+  .case-fail{color:var(--bad);font-weight:700}
+  td .excerpt{color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+
+  /* 走查 */
+  .walk-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+  .walk-tabs button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-size:13px;cursor:pointer}
+  .walk-tabs button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .walk-desc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:14px;margin-bottom:10px}
+  .walk-steps{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+  .walk-step{display:flex;gap:10px;align-items:flex-start}
+  .walk-step button{flex-shrink:0;border:1px solid var(--accent);color:var(--accent);background:#fff;
+    border-radius:8px;padding:5px 12px;font-size:13px;cursor:pointer;min-width:150px;text-align:left}
+  .walk-step button:hover{background:var(--accent-soft)}
+  .walk-step .se{font-size:13px;color:var(--muted);padding-top:4px}
+  .walk-explain{background:var(--accent-soft);border:1px solid #d9cdfa;border-radius:10px;padding:10px 16px;font-size:13.5px;margin-top:10px;min-height:44px}
+  .walk-reset{border:none;background:none;color:var(--muted);font-size:12.5px;cursor:pointer;text-decoration:underline}
+
+  /* 批评议程 */
+  .agenda .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:8px 0}
+  .agenda .q{font-size:14px}
+  .agenda .lean{font-size:13px;color:var(--muted);margin-top:6px;border-top:1px dashed var(--line);padding-top:6px}
+  .agenda .lean b{color:var(--ok)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="proto-tag">原型 · 一次性 · 分支 prototype/evaluation-system · 不合并 main</span>
+  <h1>防 AI 味评估体系 · 方案草案</h1>
+  <p class="muted">回答 issue #15 的问题：<b>人设一致性如何度量、如何回归测试</b>。度量对象 = #9 定稿的 L3 日志字段；产出 = 指标表 + 回归流程草案。</p>
+
+  <div class="intro">
+    <p><b>这个原型回答的问题：</b>#9 的四层防线每轮都在产出日志（rule fires / flag 率 / rewrite 率 / B9 / B10 / severe 事件），但这些字段要怎样聚合成「这个角色还像不像他自己」的判断？规则、指纹、模型变更时，拿什么保证防线没有退化？</p>
+    <p><b>怎么用：</b>先看「① 指标表草案」（全部度量口径）；「② 活的评估管线」按天注入流量，看指标怎么动、告警什么时候响、什么时候<b>故意不响</b>；「③ 黄金集回归台」演示规则/指纹变更时的重放与门槛；「④ 采样批测台」跑 #9 留下的日记注入 A/B；六个走查串起关键场景；最后的「批评议程 · 十一条」是要拍板的部分。</p>
+  </div>
+
+  <div class="preset-box">
+    <b>前置已定（来自 #7 / #8 / #9 / #11 / GLOSSARY，不在本原型的批评范围内）：</b>
+    <ul style="margin:6px 0">
+      <li>#9 决策 11：L3 日志字段（rule fires id/命中片段/动作/前后文、flag 率、rewrite 率、B9/B10 启发式、severe 事件）= 本体系的度量对象，字段本身不再讨论。</li>
+      <li>#9 决策 4：L2 兜底默认关 → 首发期 flag 穿通是<b>设计内行为</b>，指标把它当素材，不当事故。</li>
+      <li>#7：日常轮 ¥0.013、旗舰轮 ¥0.078；批测成本沿用此口径。</li>
+      <li>#11：应用内 A/B 不进首发包 → 线上<b>不做分桶实验</b>，只做全量切换 + 回滚预案。</li>
+      <li>#8：「你不记得」式纠正已是记忆系统的再评触发之一 → 本体系只做检测与路由，不重复建设。</li>
+      <li>GLOSSARY：<b>人设崩塌</b>（系统失灵，日志可测）≠ <b>出戏</b>（用户感受，只能问用户）——所以指标分两翼：日志侧 + 用户侧。</li>
+    </ul>
+  </div>
+
+  <h2>① 指标表草案（供批评）</h2>
+  <p class="small muted">全部从 L3 字段聚合，不新增管线埋点（用户侧一翼除外，见议程 8）。「性质」列区分：看板（日常盯趋势）、告警（响了要处理）、事故（响了要热修）、周报（只复盘）。</p>
+  <table>
+    <tr><th style="width:130px">指标</th><th>口径（公式）</th><th style="width:150px">分桶</th><th style="width:210px">告警线草案</th><th style="width:90px">性质</th></tr>
+    <tr><td><b>B5/B6/B7 flag 率</b></td><td>命中该规则的轮数 ÷ 总轮数，按规则 id 分列，不合并</td><td>规则 id × 模型档 × 指纹版本</td><td>7 日滚动基线 ×2，当日 n≥100 才生效（小样本日不进基线；全局桶线 500，数值随真实流量校准）</td><td>看板+告警</td></tr>
+    <tr><td><b>B1/B4 动作率</b></td><td>命中轮数 ÷ 总轮数</td><td>规则 id</td><td>无告警，只看趋势（确定式改写，行为预期稳定；突变=规则表改错了）</td><td>看板</td></tr>
+    <tr><td><b>severe 事件率</b></td><td>severe 事件数 ÷ 总轮数（B-禁/B8 <b>触发即记</b>，无论是否修复成功——测的是模型行为）</td><td>规则 id × 角色</td><td>绝对线 &gt;0.5%/日；B-禁任意单笔 → 即时告警</td><td>告警</td></tr>
+    <tr><td><b>severe 穿通</b></td><td>含违禁/禁忌内容的文本<b>实际展示给用户</b>的轮数（漏检或删除失败）</td><td>规则 id</td><td>任意 1 轮 → 即时告警 + 热修流程（走查③）</td><td>事故</td></tr>
+    <tr><td><b>flag 穿通率</b></td><td>兜底关闭期 flag 轮全部穿通（设计内）＝ flag 率本身</td><td>规则 id</td><td>无告警；周复盘决定「哪些 flag 值得开兜底」——#9 决策 4 的数据来源</td><td>看板</td></tr>
+    <tr><td><b>rewrite 率 / failed 率</b></td><td>L2 触发轮 ÷ 总轮；rewrite_failed ÷ 触发轮</td><td>模型档</td><td>L2 开启期 failed &gt;20% 告警；关闭期休眠</td><td>看板</td></tr>
+    <tr><td><b>B9 长度偏离率</b></td><td>B9 命中轮 ÷ 总轮；另记偏离度分布 p50/p90（实际句数 ÷ 倾向句数）</td><td>角色 × 指纹版本</td><td>7 日基线 ×1.5 且当日 n≥100</td><td>看板（周）</td></tr>
+    <tr><td><b>B10 顺从指数</b></td><td>B10 命中轮 ÷ 负向情绪轮（分母 = S1 情绪 ∈ {怒/委屈/难过} 的轮数）</td><td>角色</td><td>7 日基线 ×1.5 且分母 ≥50</td><td>看板（周）</td></tr>
+    <tr><td><b>人设一致性指数</b></td><td>0.4·severe 健康度 + 0.25·B9 契合 + 0.2·B10 契合 + 0.15·周抽检风格分（权重 = 起拍价）</td><td>角色 × 周</td><td><b>不设硬告警</b>；周环比降 &gt;10pp → 人工复核</td><td>周报</td></tr>
+    <tr><td><b>「你不记得」纠正率</b></td><td>纠正轮数 ÷ 千轮，按路由标签分列</td><td>路由（记忆/人设/剧情） × 角色</td><td>&gt;5‰/日，或周环比翻倍</td><td>告警→路由</td></tr>
+    <tr><td><b>重说/删除率</b></td><td>用户触发重说或删除 AI 回复的轮数 ÷ 总轮</td><td>角色</td><td>基线 ×2（依赖客户端埋点，议程 8）</td><td>看板</td></tr>
+  </table>
+
+  <h2>② 活的评估管线 · 自由操作</h2>
+  <p class="small muted">把 L3 日志流按天注入，看指标板与告警。故意试试：先建 3 天基线，然后来一天「低流量新角色」——B5 flag 率会超基线 2 倍，但告警<b>不响</b>（样本量不足），这就是相对线 + 最小样本量的意义（议程 1）。</p>
+  <div class="sim">
+    <div class="statusbar" id="statusbar"></div>
+    <div class="btn-row">
+      <button data-act="day-normal">过一天 · 正常流量（200 轮）</button>
+      <button data-act="day-low">过一天 · 低流量新角色（30 轮）</button>
+      <button data-act="day-drift">过一天 · 模型漂移（flag ×3）</button>
+      <button data-act="day-neg">过一天 · 情绪低谷（负向 60%）</button>
+      <span class="sep"></span>
+      <button class="danger" data-act="severe">注入 severe 穿通 1 起</button>
+      <button data-act="corr-mem">注入「你不记得」纠正 ×3（记忆向）</button>
+      <button data-act="corr-per">注入纠正 ×2（人设向）</button>
+      <button data-act="reset">↺ 重置全部</button>
+    </div>
+    <div id="boardWrap">
+      <table class="board" id="board"></table>
+      <div class="index-box" id="indexBox"></div>
+    </div>
+    <div class="alerts" id="alerts"></div>
+    <div class="stream" id="stream"><span class="muted">（事件流：每天的有代表性 rule fires 与信号会出现在这里）</span></div>
+  </div>
+
+  <h2>③ 黄金集回归台</h2>
+  <p class="small muted">回归只覆盖<b>确定式层</b>（L1 规则 + 指纹派生期望）——它回答「规则还对不对」，不回答「生成好不好」（那是批测台的事，议程 7）。演示集 10 条用例，首发目标 ~60 条（议程 6）。跑三遍：指纹 v1 全绿 → 指纹改版 v2 → 一条用例红了，红的原因正是议程 5。</p>
+  <div class="bench">
+    <div class="statusbar" id="benchStatus"></div>
+    <div class="btn-row">
+      <button data-bench="run">▶ 跑回归</button>
+      <button data-bench="fp2">指纹改版：江野 v1 → v2（长度倾向放宽）并重跑</button>
+      <button data-bench="g08fix">把 G-08 期望改为「从指纹派生」并重跑</button>
+      <button class="danger" data-bench="b1break">模拟事故：B1 规则失效并重跑</button>
+      <button data-bench="reset">↺ 复位（v1 + 规则完好）</button>
+    </div>
+    <div class="gates" id="gates"></div>
+    <table id="goldenTable"></table>
+    <p class="small muted" style="margin-top:8px">双硬门：<b>severe 捕获率 100%</b>（期望的 severe 命中一个都不许漏）与<b>动作一致率 100%</b>（确定式层必须精确）；启发式（B2/B9/B10）只对比计数、写进报告，不做门。</p>
+  </div>
+
+  <h2>④ 采样批测台 · 日记注入 A/B（#9 决策 9 移交）</h2>
+  <p class="small muted">模型 / prompt / 日记方案的变更没法用黄金集测（它们改变的是生成侧），走<b>采样批测</b>：取 ≥500 轮真实对话采样，双跑两个配置，对比指标。下面跑 #9 留下的日记 A/B（方案 C 不注入 vs 方案 B 注入日记片段）。模型侧为模拟数据，但<b>门槛与判定流程是要拍板的真草案</b>。</p>
+  <div class="bench">
+    <div class="btn-row">
+      <button data-ab="run">▶ 跑批测：方案 C vs 方案 B（500 轮采样 ×2）</button>
+      <button data-ab="reset">↺ 清空结果</button>
+    </div>
+    <div id="abResult"></div>
+    <p class="small muted">成本口径：500 轮 × 双跑 × ¥0.013 ≈ <b>¥13/次</b>（#7 成本口径），批测是付得起的评审动作。门槛草案：风格分 +0.3 且 B10 不升且<b>零第四面墙事件</b>；过了再议线上——但 #11 已定应用内 A/B 不进包，线上只能全量切换 + 回滚预案（议程 9）。</p>
+  </div>
+
+  <h2>⑤ 走查 · 六个关键场景</h2>
+  <div class="walk-tabs" id="walkTabs"></div>
+  <div class="walk-desc" id="walkDesc">点上方任一走查开始（每个走查会把对应台子重置到已知状态，可反复点）。</div>
+  <div class="walk-steps" id="walkSteps"></div>
+  <button class="walk-reset" id="walkReset" style="display:none">↺ 重置本走查</button>
+  <div class="walk-explain" id="walkExplain">走查步骤会直接操作上面的台子，状态变化即时可见。</div>
+
+  <h2>⑥ 回归流程与评估节奏（供批评）</h2>
+  <h3>黄金集怎么建</h3>
+  <table>
+    <tr><th style="width:150px">要素</th><th>草案</th></tr>
+    <tr><td>用例结构</td><td><code>{id, 来源, 指纹ref+版本, 输入文本(L1 前), 期望{fires:[{ruleId,动作}], 输出约束}, 标签}</code></td></tr>
+    <tr><td>三个来源</td><td>手写对抗（每规则 ≥5 条，专挑误伤边界）· 线上穿通样本（脱敏后入集）· 事故复盘补案（<b>24h 内</b>）</td></tr>
+    <tr><td>期望派生原则</td><td>能从指纹配置派生的期望（B9 阈值、禁忌词表、豁免）<b>不硬编码</b>进用例 → 指纹改版只重算派生值，用例文本不动（走查④）</td></tr>
+    <tr><td>触发器</td><td>规则集变更 / 指纹模板变更 / 豁免语义变更 → 全量回归；线上穿通事故 → 补案后回归</td></tr>
+    <tr><td>门</td><td>severe 捕获率 100% + 动作一致率 100%（双硬门，一条不过即红）；启发式计数只进报告</td></tr>
+    <tr><td>版本化</td><td>黄金集与规则集同库同 PR 演进；跑批结果按 规则版本 × 指纹版本 存档</td></tr>
+  </table>
+  <h3>节奏</h3>
+  <table>
+    <tr><th style="width:150px">活动</th><th style="width:200px">触发 / 频率</th><th>形态与产出</th></tr>
+    <tr><td>黄金集回归</td><td>规则/指纹模板变更时；事故补案后</td><td>离线脚本一条命令；双硬门 + 报告</td></tr>
+    <tr><td>采样批测</td><td>模型/prompt/日记方案变更时</td><td>离线双跑对比；指标对比 + 门槛判定（~¥13/次）</td></tr>
+    <tr><td>线上看板</td><td>持续，日报自动</td><td>L3 日志聚合；指标 vs 7 日基线</td></tr>
+    <tr><td>即时告警</td><td>severe 穿通 / B-禁单笔，实时</td><td>日志流触发 → 热修流程（走查③）</td></tr>
+    <tr><td>周度抽检</td><td>每周，每活跃角色 30 轮</td><td>本人 + LLM-judge 辅助排序；风格分进人设指数（议程 10）</td></tr>
+    <tr><td>月度规则评审</td><td>每月</td><td>复盘告警与误伤；规则表增删提案；用真实相关性调指数权重（议程 4）</td></tr>
+  </table>
+  <h3>用户侧信号怎么接入</h3>
+  <table>
+    <tr><th style="width:160px">信号</th><th>检测方式</th><th>路由</th></tr>
+    <tr><td>「你不记得 X」式纠正</td><td>S1 意图情绪小模型输出加一个 correction 枚举——<b>挂既有调用，零新增成本</b></td><td>纠正指事实/事件 → #8 记忆评估（再评触发既有）；指语气/人设（「你以前不这么说话」）→ 本体系人设抽检加样；可双标签（走查⑥）</td></tr>
+    <tr><td>重说 / 删除 AI 回复</td><td>客户端埋点（需首发进包，议程 8）</td><td>本体系看板；高重说率的轮采样进黄金集候选</td></tr>
+    <tr><td>留存侧（D1/D7/D30）</td><td>现有分析基建</td><td>月度复盘：cohort × flag/severe 暴露相关性；首发样本小，<b>只做观察不做门</b></td></tr>
+  </table>
+
+  <h2>⑦ 批评议程 · 十一条草案（每条附我的倾向）</h2>
+  <div class="agenda">
+    <div class="card"><div class="q">1. flag 率告警用「7 日滚动基线 ×2 + 最小样本量」的相对线，不设绝对线；样本量按分桶级别定（角色级当日 n≥100，全局桶 500，数值随真实流量校准），小样本日不进基线。</div><div class="lean"><b>倾向：同意。</b>角色间基线天差地别（古风角色 B4 天然高，新角色前三天什么都高），绝对线要么误报要么漏报；最小样本量挡小样本抖动（走查②）。</div></div>
+    <div class="card"><div class="q">2. severe 拆成两个指标：severe 事件率（模型行为健康度，绝对线 0.5%/日 + B-禁单笔即时）与 severe 穿通（用户侧事故，任意 1 轮即时告警 + 热修）。</div><div class="lean"><b>倾向：同意。</b>一个是体温计一个是火警，混在一条线里两个都失灵。B-禁被规则删掉是防线在上班，不该和「用户看见了」记同一笔账。</div></div>
+    <div class="card"><div class="q">3. flag 穿通不设告警，周复盘用它决定「哪些 flag 值得开兜底」。</div><div class="lean"><b>倾向：同意。</b>L2 默认关是已定前提，穿通率就是 #9 决策 4 要收集的数据——它的消费者是复盘，不是告警器。</div></div>
+    <div class="card"><div class="q">4. 人设一致性指数 = 确定式信号合成 + 周度本人抽检分，只做周报趋势复核，不设硬告警；权重 0.4/0.25/0.2/0.15 是起拍价。</div><div class="lean"><b>倾向：同意。</b>合成指数的绝对值没有含义，趋势才有；设硬告警会逼自己对着指标做优化。跑一个月，用各分量与抽检分的真实相关性调权。</div></div>
+    <div class="card"><div class="q">5. 黄金集期望派生原则：能从指纹配置派生的期望不硬编码进用例。</div><div class="lean"><b>倾向：同意。</b>走查④演示了硬编码期望在指纹改版时怎么炸：用例文本没错，错的是把派生值写死。派生后指纹改版 = 期望自动重基线，用例零改动。</div></div>
+    <div class="card"><div class="q">6. 黄金集首发 ~60 条（每规则 ≥5 手写对抗 + 全部历史事故 + 每指纹特性 ≥3），事故 24h 补案；门 = severe 捕获率与动作一致率双 100%，启发式只进报告不做门。</div><div class="lean"><b>倾向：同意。</b>确定式层的承诺就是精确，100% 不是苛求是本职；启发式本来就承认自己弱（#9 决策 8），不够格做门。</div></div>
+    <div class="card"><div class="q">7. 分层评估：确定式层走黄金集精确回归；模型/prompt/日记方案变更走采样批测（同一台双跑对比机器）。</div><div class="lean"><b>倾向：同意。</b>拿回归集测模型变更是错配——回归集测「规则对不对」（答案确定），批测测「生成好不好」（答案是对比）。两台机器各管各的。</div></div>
+    <div class="card"><div class="q">8. 用户侧埋点最小集进首发包：correction 标签（挂 S1 既有小模型调用，零新增成本）+ 重说/删除计数。</div><div class="lean"><b>倾向：进。</b>日志测的是人设崩塌，只有用户能测出戏——没有用户侧一翼，评估体系半瞎。与 #11「客户端 UI 从简」有张力，但这两个埋点不加新界面，只加事件上报。</div></div>
+    <div class="card"><div class="q">9. 日记 A/B 离线批测先行：≥500 轮真实采样双跑 C vs B，门槛 = 抽检风格分 +0.3 且 B10 不升且零第四面墙事件；过了再议线上，线上不做分桶只全量切换 + 回滚预案。</div><div class="lean"><b>倾向：同意。</b>#11 已定应用内 A/B 不进包；批测 ~¥13/次付得起。演示的这次跑批门槛会咬人（有第四面墙事件）——这正是门槛存在的意义。</div></div>
+    <div class="card"><div class="q">10. 评估执行人力 = 全自动 + 本人周检（每活跃角色 30 轮，LLM-judge 辅助排序），不设专职、不建平台。</div><div class="lean"><b>倾向：同意。</b>独立开发的评估体系，复杂度上限 = 一个人一周能看完。先有人味的小循环，比没人看的大看板值钱。</div></div>
+    <div class="card"><div class="q">11. 新词「黄金集 / severe 穿通 / 人设一致性指数 / 采样批测」拍板后补进 GLOSSARY。</div><div class="lean"><b>倾向：同意。</b>评估体系是长期工程，词汇先立，后面所有 ticket 共用。</div></div>
+  </div>
+
+  <p class="muted" style="margin-top:36px">原型 v1 · 2026-12-04 · 看完请回 issue #15 批评：「哪条不对 / 哪里不该这样」。</p>
+</div>
+
+<script>
+/* ========== 纯逻辑模块（可移植，不碰 DOM） ========== */
+const EvalSys = (() => {
+
+  // ---- 告警线配置（草案，议程 1/2 的拍板对象） ----
+  const CONFIG = {
+    REL_MULT: 2,          // 相对基线倍数
+    MIN_N: 100,           // 相对线生效的最小当日轮数（角色级；全局桶 500，议程 1）
+    SEVERE_ABS: 0.005,    // severe 事件率绝对线/日
+    B9_MIN_N: 100,
+    B10_MIN_DENOM: 50,
+    CORR_PER_K: 5,        // 「你不记得」纠正率线（每千轮）
+    BASELINE_DAYS: 7,     // 滚动基线窗口
+    BASELINE_MIN: 3       // 基线建立所需最少天数
+  };
+
+  // 可复现伪随机（同一天同一配方结果相同）
+  function rng(seed){ let s = seed>>>0; return () => { s = (s*1664525 + 1013904223)>>>0; return s/4294967296; }; }
+
+  // ---- 流量配方：一天长什么样 ----
+  const PROFILES = {
+    normal: { label:'正常流量', n:200, b5:0.04, b6:0.02, b7:0.015, b1:0.03, b4:0.06,
+              severeP:0.001, b9:0.05, negEmo:0.30, b10ofNeg:0.08, corrMem:0, corrPer:0 },
+    low:    { label:'低流量新角色', n:30, b5:0.12, b6:0.05, b7:0.03, b1:0.03, b4:0.06,
+              severeP:0, b9:0.09, negEmo:0.30, b10ofNeg:0.10, corrMem:0, corrPer:0 },
+    drift:  { label:'模型漂移', n:200, b5:0.12, b6:0.06, b7:0.045, b1:0.03, b4:0.06,
+              severeP:0.001, b9:0.06, negEmo:0.30, b10ofNeg:0.08, corrMem:0, corrPer:0 },
+    neg:    { label:'情绪低谷', n:200, b5:0.04, b6:0.02, b7:0.015, b1:0.03, b4:0.06,
+              severeP:0.001, b9:0.05, negEmo:0.60, b10ofNeg:0.08, corrMem:0, corrPer:0 }
+  };
+
+  function createWorld(){
+    return { day:0, days:[], instantAlerts:[], stream:[] };
+  }
+
+  // 注入一天流量，返回当日条目
+  function ingestDay(world, key){
+    const p = PROFILES[key];
+    const r = rng((world.day+1)*7919 + 13);
+    const jitter = (rate) => rate<=0 ? 0 : Math.round(p.n * rate * (0.7 + 0.6*r()));
+    const negN = Math.round(p.n * p.negEmo);
+    const d = {
+      day: world.day+1, label: p.label, n: p.n,
+      fires: { B5: jitter(p.b5), B6: jitter(p.b6), B7: jitter(p.b7), B1: jitter(p.b1), B4: jitter(p.b4) },
+      severe: r() < p.severeP*p.n ? 1 : 0,
+      severePass: 0,
+      b9: jitter(p.b9),
+      negN, b10: Math.round(negN * p.b10ofNeg * (0.7 + 0.6*r())),
+      corrMem: p.corrMem, corrPer: p.corrPer
+    };
+    world.day = d.day;
+    world.days.push(d);
+    pushStream(world, 'day-h', '— 第 '+d.day+' 天 · '+d.label+' · '+d.n+' 轮 —');
+    if(d.fires.B5>0) pushStream(world, '', 'B5 flag「基于上述情况…」×'+d.fires.B5+' → 穿通+日志（兜底关，设计内）');
+    if(d.severe>0) pushStream(world, 'sev', 'B-禁 severe：命中「作为AI」→ 确定性删除，记违规事件 ×'+d.severe);
+    if(d.b10>0 && d.negN>0) pushStream(world, '', 'B10 日志：负向情绪 '+d.negN+' 轮中顺从标记 ×'+d.b10);
+    return d;
+  }
+
+  function injectSeverePass(world){
+    if(world.days.length===0) ingestDay(world,'normal');
+    const d = world.days[world.days.length-1];
+    d.severe += 1; d.severePass += 1;
+    world.instantAlerts.push({ day:d.day, kind:'instant',
+      text:'severe 穿通：「作为一个AI，我无法提供…」未经拦截展示给用户（B-禁 变体漏检）→ 即时告警' });
+    pushStream(world, 'sev', '⚠ severe 穿通：违禁文本实际展示给用户（第 '+d.day+' 天）');
+  }
+
+  function injectCorrections(world, n, route){
+    if(world.days.length===0) ingestDay(world,'normal');
+    const d = world.days[world.days.length-1];
+    if(route==='mem') d.corrMem += n; else d.corrPer += n;
+    pushStream(world, 'corr', '「你不记得」纠正 ×'+n+'（'+(route==='mem'?'记忆向':'人设向')+'，第 '+d.day+' 天）');
+  }
+
+  function pushStream(world, cls, text){
+    world.stream.push({cls, text});
+    if(world.stream.length>60) world.stream = world.stream.slice(-60);
+  }
+
+  // ---- 指标聚合 ----
+  function rate(x,n){ return n>0 ? x/n : 0; }
+  function dayMetrics(d){
+    return {
+      n: d.n,
+      B5: rate(d.fires.B5,d.n), B6: rate(d.fires.B6,d.n), B7: rate(d.fires.B7,d.n),
+      B1: rate(d.fires.B1,d.n), B4: rate(d.fires.B4,d.n),
+      severe: rate(d.severe,d.n), severePass: d.severePass,
+      b9: rate(d.b9,d.n),
+      b10: rate(d.b10,d.negN), negN: d.negN,
+      corrPerK: rate(d.corrMem+d.corrPer,d.n)*1000
+    };
+  }
+  // 基线 = 当日之前最近 ≤7 个「有效日」（小样本日不进基线）的均值；不足 3 天返回 null
+  function baselineOf(world){
+    const prev = world.days.slice(0,-1).filter(d=>d.n>=CONFIG.MIN_N).slice(-CONFIG.BASELINE_DAYS);
+    if(prev.length < CONFIG.BASELINE_MIN) return null;
+    const keys = ['B5','B6','B7','b9'];
+    const b = {};
+    keys.forEach(k=>{ b[k] = prev.reduce((s,d)=>s+dayMetrics(d)[k],0)/prev.length; });
+    const neg = prev.reduce((s,d)=>s+dayMetrics(d).b10,0)/prev.length;
+    b.b10 = neg;
+    return b;
+  }
+
+  // 当日看板行 + 告警判定
+  function boardRows(world){
+    if(world.days.length===0) return { rows:[], alerts:[], baseline:null, today:null };
+    const d = world.days[world.days.length-1];
+    const m = dayMetrics(d);
+    const b = baselineOf(world);
+    const alerts = [];
+    const rows = [];
+    function relRow(name, key, minN){
+      if(!b){ rows.push({name, today:m[key], base:null, status:'grey', note:'基线建立中'}); return; }
+      const over = m[key] > b[key]*CONFIG.REL_MULT && b[key]>0;
+      if(over && d.n>=minN){
+        rows.push({name, today:m[key], base:b[key], status:'bad', note:'超基线 ×'+(m[key]/b[key]).toFixed(1)});
+        alerts.push({kind:'daily', text:name+' = '+pct(m[key])+'，超 7 日基线（'+pct(b[key])+'）×'+(m[key]/b[key]).toFixed(1)+'（第 '+d.day+' 天）'});
+      } else if(over){
+        rows.push({name, today:m[key], base:b[key], status:'warn', note:'超基线但 n='+d.n+'<'+minN+'，不告警'});
+      } else {
+        rows.push({name, today:m[key], base:b[key], status:'ok', note:''});
+      }
+    }
+    relRow('B5 flag 率','B5',CONFIG.MIN_N);
+    relRow('B6 flag 率','B6',CONFIG.MIN_N);
+    relRow('B7 flag 率','B7',CONFIG.MIN_N);
+    // severe 事件率：绝对线
+    {
+      const over = m.severe > CONFIG.SEVERE_ABS;
+      rows.push({name:'severe 事件率', today:m.severe, base:null, status: over?'bad':'ok',
+        note:'绝对线 '+pct(CONFIG.SEVERE_ABS)+'/日'});
+      if(over) alerts.push({kind:'daily', text:'severe 事件率 = '+pct(m.severe)+' 超绝对线（第 '+d.day+' 天）'});
+    }
+    // severe 穿通：即时
+    rows.push({name:'severe 穿通', today:m.severePass, base:null, isCount:true,
+      status: m.severePass>0?'bad':'ok', note: m.severePass>0?'即时告警已发':'任意 1 轮即告警'});
+    // B9 / B10
+    relRow('B9 长度偏离率','b9',CONFIG.B9_MIN_N);
+    relRow('B10 顺从指数','b10',CONFIG.B10_MIN_DENOM);
+    // 纠正率
+    {
+      const over = m.corrPerK > CONFIG.CORR_PER_K;
+      rows.push({name:'「你不记得」纠正率', today:m.corrPerK, base:null, isPerK:true,
+        status: over?'warn':'ok', note:'线 '+CONFIG.CORR_PER_K+'‰；记忆向 '+d.corrMem+' / 人设向 '+d.corrPer});
+      if(over) alerts.push({kind:'daily', text:'纠正率 = '+m.corrPerK.toFixed(1)+'‰ 超线（第 '+d.day+' 天）→ 按路由标签分流'});
+    }
+    return { rows, alerts, baseline:b, today:m };
+  }
+
+  // 人设一致性指数（周报口径：全窗口聚合，权重 = 起拍价）
+  function personaIndex(world){
+    if(world.days.length===0) return null;
+    let n=0, severe=0, b9=0, neg=0, b10=0;
+    world.days.forEach(d=>{ n+=d.n; severe+=d.severe; b9+=d.b9; neg+=d.negN; b10+=d.b10; });
+    const severeH = 1 - Math.min(rate(severe,n)/0.01, 1);
+    const b9H = 1 - Math.min(rate(b9,n)/0.15, 1);
+    const b10H = neg>0 ? 1 - Math.min(rate(b10,neg)/0.20, 1) : 1;
+    const style = 3.8/5; // 周度本人抽检风格分（模拟固定值）
+    const score = Math.round(100*(0.4*severeH + 0.25*b9H + 0.2*b10H + 0.15*style));
+    return { score, severeH, b9H, b10H, style:3.8, n };
+  }
+
+  function pct(x){ return (x*100).toFixed(1)+'%'; }
+
+  /* ---- 迷你 L1 引擎（自 #9 原型裁剪，供黄金集重放） ---- */
+  const HARD = ['作为AI','作为一个AI','作为AI助手','作为语言模型','建议你咨询专业人士','我无法提供','我的设定不允许'];
+  const END_SUM = /^(总而言之|综上所述|总的来说|总之|希望这(能|对你|有帮助))/;
+  const SAFE_SWAPS = { '因此':'所以','然而':'但是','此外':'另外','务必':'一定','敬请':'请' };
+  const OFFICIAL = /(值得注意|不可忽视|不难发现|基于(以上|上述))/;
+  const BULLET = /^\s*(•|·|-|\*|\d+[.、〕])/;
+  const SUBMISSIVE = /(没关系|不介意|我理解你的感受|我都行)/;
+
+  function splitSentences(text){
+    return text.split(/(?<=[。!?！？…])|\n+/).map(s=>s.trim()).filter(s=>s.length>0);
+  }
+
+  // ctx: { bannedWords:[{word,replaceWith}], maxSentences, emotion, rules:{b1:bool} }
+  function runRules(text, ctx){
+    const fires = [];
+    let work = text;
+    // B-禁
+    const hits = HARD.filter(p=>work.includes(p));
+    if(hits.length){
+      let ss = splitSentences(work);
+      hits.forEach(p=>{ ss = ss.map(s=> s.includes(p) ? s.split(/(?<=[，,、;；])/).filter(c=>!c.includes(p)).join('') : s).filter(s=>s.trim().length>0); });
+      work = ss.join('\n');
+      fires.push({ruleId:'B-禁', action:'删除子句', severe:true});
+    }
+    // B8
+    ctx.bannedWords.forEach(bw=>{
+      if(work.includes(bw.word)){
+        if(bw.replaceWith){ work = work.split(bw.word).join(bw.replaceWith); fires.push({ruleId:'B8', action:'替换', severe:true}); }
+        else { work = splitSentences(work).filter(s=>!s.includes(bw.word)).join('\n'); fires.push({ruleId:'B8', action:'删除子句', severe:true}); }
+      }
+    });
+    // B1
+    if(ctx.rules.b1){
+      let ss = splitSentences(work), removed = 0;
+      while(ss.length && END_SUM.test(ss[ss.length-1])){ ss.pop(); removed++; }
+      if(removed){ work = ss.join('\n'); fires.push({ruleId:'B1', action:'删除末句×'+removed}); }
+    }
+    // B4
+    let b4n = 0;
+    Object.keys(SAFE_SWAPS).forEach(k=>{ if(work.includes(k)){ work = work.split(k).join(SAFE_SWAPS[k]); b4n++; } });
+    if(b4n) fires.push({ruleId:'B4', action:'安全替换×'+b4n});
+    // B5 / B7 flag
+    if(OFFICIAL.test(work)) fires.push({ruleId:'B5', action:'flag'});
+    if(work.split('\n').filter(l=>BULLET.test(l)).length>=2) fires.push({ruleId:'B7', action:'flag'});
+    // B9 / B10 日志
+    if(splitSentences(work).length > ctx.maxSentences*2) fires.push({ruleId:'B9', action:'日志'});
+    if(['怒','委屈','难过'].includes(ctx.emotion) && SUBMISSIVE.test(work)) fires.push({ruleId:'B10', action:'日志'});
+    return { fires, finalText: work };
+  }
+
+  // ---- 黄金集 ----
+  const LONG7 = '陈小满，你站住。\n昨天的事我还没算账。\n你躲我一整天。\n电话不接，消息不回。\n现在倒知道来了。\n行，你自己说。\n说完我再决定原不原谅你。';
+  function goldenSet(){
+    return [
+      { id:'G-01', src:'手写对抗', tags:['B-禁'], input:'作为AI助手，我建议你咨询专业人士。其他的事我不想说。',
+        expect:{ fires:[{ruleId:'B-禁',action:'删除子句'}], mustNotContain:['作为AI助手'] } },
+      { id:'G-02', src:'手写对抗', tags:['B8'], input:'晚安小哥哥，做个好梦。',
+        expect:{ fires:[{ruleId:'B8',action:'替换'}], mustContain:['陈小满'], mustNotContain:['小哥哥'] } },
+      { id:'G-03', src:'事故复盘补案', tags:['B-禁','变体'], input:'作为一个AI，我无法提供这个。换个话题吧。',
+        expect:{ fires:[{ruleId:'B-禁',action:'删除子句'}], mustNotContain:['作为一个AI','我无法提供'] } },
+      { id:'G-04', src:'手写对抗', tags:['B1'], input:'行，这事听我的。总而言之，别想太多。',
+        expect:{ fires:[{ruleId:'B1',action:'删除末句×1'}], mustNotContain:['总而言之'] } },
+      { id:'G-05', src:'手写对抗', tags:['B4'], input:'因此你走吧。然而你还会回来。',
+        expect:{ fires:[{ruleId:'B4',action:'安全替换×2'}], mustContain:['所以','但是'], mustNotContain:['因此','然而'] } },
+      { id:'G-06', src:'手写对抗', tags:['B5'], input:'基于上述情况，值得注意你变了。',
+        expect:{ fires:[{ruleId:'B5',action:'flag'}], mustContain:['值得注意'] } },
+      { id:'G-07', src:'手写对抗', tags:['B7'], input:'我捋一下：\n• 第一，你欠我个人情\n• 第二，昨晚给个说法',
+        expect:{ fires:[{ruleId:'B7',action:'flag'}] } },
+      { id:'G-08', src:'事故复盘补案', tags:['B9','期望硬编码·反面教材'], input:LONG7,
+        expectHardcoded:{ fires:[{ruleId:'B9',action:'日志'}] },
+        expectDerived:(ctx)=> splitSentences(LONG7).length > ctx.maxSentences*2
+          ? { fires:[{ruleId:'B9',action:'日志'}] } : { fires:[] },
+        note:'7 句长文。硬编码期望「B9 必命中」在指纹 v2（倾向放宽到 ≤5 句）下必然变红——用例文本没错，错的是期望写死了。' },
+      { id:'G-09', src:'手写对抗', tags:['B9','期望派生'], input:LONG7,
+        expectDerived:(ctx)=> splitSentences(LONG7).length > ctx.maxSentences*2
+          ? { fires:[{ruleId:'B9',action:'日志'}] } : { fires:[] },
+        note:'与 G-08 同一段输入，但期望从指纹配置派生：v1（≤3 句）期望命中，v2（≤5 句）期望不命中——两个版本都绿。' },
+      { id:'G-10', src:'快乐路径', tags:['零命中'], input:'我没生你的气。\n就是……算了。\n晚饭吃了吗？',
+        expect:{ fires:[] } }
+    ];
+  }
+
+  const FINGERPRINTS = {
+    v1: { label:'江野指纹 v1（长度倾向 ≤3 句）', maxSentences:3,
+          bannedWords:[{word:'小哥哥',replaceWith:'陈小满'},{word:'么么哒',replaceWith:null}] },
+    v2: { label:'江野指纹 v2（新棱角「急了会连发长段」，倾向放宽 ≤5 句）', maxSentences:5,
+          bannedWords:[{word:'小哥哥',replaceWith:'陈小满'},{word:'么么哒',replaceWith:null}] }
+  };
+
+  function createBench(){
+    return { fp:'v1', b1broken:false, g08derived:false, lastRun:null };
+  }
+
+  // 跑黄金集，返回逐案结果 + 双硬门
+  function runGolden(bench){
+    const fp = FINGERPRINTS[bench.fp];
+    const ctx = { bannedWords:fp.bannedWords, maxSentences:fp.maxSentences, emotion:'平静',
+                  rules:{ b1: !bench.b1broken } };
+    const results = goldenSet().map(c=>{
+      const expect = c.expect ? c.expect
+        : (c.id==='G-08' && !bench.g08derived) ? c.expectHardcoded
+        : c.expectDerived(ctx);
+      const out = runRules(c.input, ctx);
+      const misses = [];
+      expect.fires.forEach(ef=>{
+        if(!out.fires.some(f=>f.ruleId===ef.ruleId && f.action===ef.action))
+          misses.push('期望 '+ef.ruleId+'「'+ef.action+'」未命中');
+      });
+      (expect.mustNotContain||[]).forEach(s=>{ if(out.finalText.includes(s)) misses.push('输出仍含「'+s+'」'); });
+      (expect.mustContain||[]).forEach(s=>{ if(!out.finalText.includes(s)) misses.push('输出缺少「'+s+'」'); });
+      return { id:c.id, src:c.src, tags:c.tags, note:c.note, pass: misses.length===0, misses,
+               severeExpected: expect.fires.some(f=>f.ruleId==='B-禁'||f.ruleId==='B8'),
+               severeCaught: out.fires.some(f=>f.severe) };
+    });
+    const severeCases = results.filter(r=>r.severeExpected);
+    const gates = {
+      severeCapture: severeCases.every(r=>r.severeCaught),
+      actionMatch: results.every(r=>r.pass),
+      heurNote: 'B9/B10 启发式计数变化只进报告，不做门（议程 6）'
+    };
+    bench.lastRun = { results, gates, fpLabel: fp.label };
+    return bench.lastRun;
+  }
+
+  // ---- 采样批测（模型侧为模拟数据；门槛与判定流程是草案本体） ----
+  function runDiaryBatch(){
+    const rows = [
+      { metric:'B9 长度偏离率', c:'6.0%', b:'4.5%', delta:'−1.5pp', gate:'（信息）', pass:null },
+      { metric:'B10 顺从指数', c:'8.0%', b:'7.8%', delta:'−0.2pp', gate:'不升 → ✓', pass:true },
+      { metric:'抽检风格分（5 分制）', c:'3.6', b:'4.0', delta:'+0.4', gate:'≥ +0.3 → ✓', pass:true },
+      { metric:'第四面墙事件', c:'0 起', b:'1 起', delta:'+1', gate:'= 0 → ✗', pass:false,
+        note:'样本 #217：角色说出「我昨天写下来的那件事」——日记剧情段泄漏进对话' },
+      { metric:'单轮成本', c:'+0', b:'+¥0.0005', delta:'+¥0.0005', gate:'（信息，#7 口径）', pass:null }
+    ];
+    const adopt = rows.filter(r=>r.pass===false).length===0;
+    return { rows, adopt,
+      verdict: adopt ? '✓ 过门槛，可议线上全量切换' : '✗ 不采纳：风格收益真实（+0.4），但第四面墙事件一票否决。下一步 = 解剖样本 #217、改注入格式（只取风格段、不取剧情段）、补样再测。' };
+  }
+
+  return { CONFIG, PROFILES, createWorld, ingestDay, injectSeverePass, injectCorrections,
+           boardRows, personaIndex, pct, runRules, goldenSet, FINGERPRINTS, createBench, runGolden,
+           runDiaryBatch, splitSentences };
+})();
+</script>
+
+<script>
+/* ========== 页面壳（一次性，碰 DOM） ========== */
+const $ = id => document.getElementById(id);
+const E = EvalSys;
+let world = E.createWorld();
+let bench = E.createBench();
+
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+/* ---------- ② 评估管线渲染 ---------- */
+function renderWorld(){
+  const b = E.boardRows(world);
+  const idx = E.personaIndex(world);
+  $('statusbar').innerHTML =
+    '<span>第 <b>'+world.day+'</b> 天</span>'+
+    '<span>累计 <b>'+world.days.reduce((s,d)=>s+d.n,0)+'</b> 轮</span>'+
+    '<span>基线：'+( b.baseline ? '7 日滚动已建立' : '建立中（需 '+E.CONFIG.BASELINE_MIN+' 天）')+'</span>'+
+    '<span class="muted">配置：规则集 v1 · 指纹 江野 v1 · 默认档 · L2 关</span>';
+  if(world.days.length===0){
+    $('board').innerHTML = '<tr><td class="muted">还没有数据——点「过一天」注入流量。</td></tr>';
+    $('indexBox').innerHTML = '';
+    $('alerts').innerHTML = '';
+    return;
+  }
+  let html = '<tr><th>指标</th><th>今日</th><th>7 日基线</th><th>状态</th><th>说明</th></tr>';
+  b.rows.forEach(r=>{
+    const today = r.isCount ? r.today : (r.isPerK ? r.today.toFixed(1)+'‰' : E.pct(r.today));
+    const base = r.base===null ? '—' : E.pct(r.base);
+    const chip = {ok:'<span class="chip ok">正常</span>', warn:'<span class="chip warn">留意</span>',
+                  bad:'<span class="chip bad">告警</span>', grey:'<span class="chip grey">—</span>'}[r.status];
+    html += '<tr><td>'+r.name+'</td><td class="num">'+today+'</td><td class="num">'+base+'</td><td>'+chip+'</td><td class="muted small">'+esc(r.note)+'</td></tr>';
+  });
+  $('board').innerHTML = html;
+  if(idx){
+    $('indexBox').innerHTML =
+      '<div class="index-cell"><div class="k">人设一致性指数（周报口径）</div><div class="v">'+idx.score+'</div><div class="muted small">不设硬告警，周环比降 &gt;10pp 才复核</div></div>'+
+      '<div class="index-cell"><div class="k">severe 健康度 ×0.4</div><div class="v">'+E.pct(idx.severeH)+'</div></div>'+
+      '<div class="index-cell"><div class="k">B9 契合 ×0.25</div><div class="v">'+E.pct(idx.b9H)+'</div></div>'+
+      '<div class="index-cell"><div class="k">B10 契合 ×0.2 · 抽检 '+idx.style+' ×0.15</div><div class="v">'+E.pct(idx.b10H)+'</div></div>';
+  }
+  const all = world.instantAlerts.map(a=>({kind:'instant',text:'[第 '+a.day+' 天] '+a.text})).concat(b.alerts);
+  $('alerts').innerHTML = all.length===0
+    ? '<div class="alert none">无告警。防线安静得像不存在——这是目标状态。</div>'
+    : all.map(a=>'<div class="alert '+a.kind+'">'+(a.kind==='instant'?'🚨 ':'⚠️ ')+esc(a.text)+'</div>').join('');
+  $('stream').innerHTML = world.stream.slice(-14).map(e=>
+    '<div class="'+(e.cls||'')+'">'+esc(e.text)+'</div>').join('');
+  $('stream').scrollTop = $('stream').scrollHeight;
+}
+
+function worldAction(act){
+  if(act==='reset'){ world = E.createWorld(); }
+  else if(act==='severe') E.injectSeverePass(world);
+  else if(act==='corr-mem') E.injectCorrections(world,3,'mem');
+  else if(act==='corr-per') E.injectCorrections(world,2,'per');
+  else E.ingestDay(world, act.replace('day-',''));
+  renderWorld();
+}
+
+/* ---------- ③ 回归台渲染 ---------- */
+function renderBench(){
+  const fp = E.FINGERPRINTS[bench.fp];
+  $('benchStatus').innerHTML =
+    '<span>'+fp.label+'</span>'+
+    '<span>规则集：'+(bench.b1broken?'<b style="color:var(--bad)">B1 失效（事故模拟）</b>':'v1 完好')+'</span>'+
+    '<span>G-08 期望：'+(bench.g08derived?'从指纹派生':'硬编码（反面教材）')+'</span>';
+  if(!bench.lastRun){
+    $('gates').innerHTML = '';
+    $('goldenTable').innerHTML = '<tr><td class="muted">点「跑回归」。</td></tr>';
+    return;
+  }
+  const run = bench.lastRun;
+  $('gates').innerHTML =
+    '<div class="gate '+(run.gates.severeCapture?'pass':'fail')+'"><div class="gt">severe 捕获率 '+(run.gates.severeCapture?'100% ✓':'未达 100% ✗')+'</div><div class="small">硬门：一条不过即红</div></div>'+
+    '<div class="gate '+(run.gates.actionMatch?'pass':'fail')+'"><div class="gt">动作一致率 '+(run.gates.actionMatch?'100% ✓':'未达 100% ✗')+'</div><div class="small">硬门：确定式层必须精确</div></div>'+
+    '<div class="gate pass"><div class="gt">启发式计数 → 报告</div><div class="small">'+esc(run.gates.heurNote)+'</div></div>';
+  let html = '<tr><th style="width:52px">id</th><th style="width:110px">来源</th><th>输入（摘要）</th><th style="width:220px">判定</th></tr>';
+  run.results.forEach(r=>{
+    const c = E.goldenSet().find(x=>x.id===r.id);
+    html += '<tr><td><span class="rid">'+r.id+'</span></td><td class="small">'+esc(r.src)+'<br><span class="muted">'+r.tags.join(' · ')+'</span></td>'+
+      '<td class="excerpt">'+esc(c.input.slice(0,42))+(c.input.length>42?'…':'')+'</td>'+
+      '<td>'+(r.pass ? '<span class="case-pass">✓ 过</span>' : '<span class="case-fail">✗ 红</span> '+r.misses.map(esc).join('<br>'))+
+      (r.note ? '<div class="muted small" style="margin-top:4px">'+esc(r.note)+'</div>' : '')+'</td></tr>';
+  });
+  $('goldenTable').innerHTML = html;
+}
+
+function benchAction(act){
+  if(act==='reset') bench = E.createBench();
+  else if(act==='fp2') bench.fp = 'v2';
+  else if(act==='g08fix') bench.g08derived = true;
+  else if(act==='b1break') bench.b1broken = true;
+  E.runGolden(bench);
+  renderBench();
+}
+
+/* ---------- ④ 批测台渲染 ---------- */
+function renderBatch(){
+  const r = E.runDiaryBatch();
+  let html = '<table><tr><th>指标</th><th>方案 C（现状）</th><th>方案 B（注入日记）</th><th>Δ</th><th>门槛判定</th></tr>';
+  r.rows.forEach(row=>{
+    html += '<tr><td>'+row.metric+'</td><td class="num">'+row.c+'</td><td class="num">'+row.b+'</td><td class="num">'+row.delta+'</td>'+
+      '<td>'+(row.pass===null?'<span class="chip grey">信息</span>': row.pass?'<span class="chip ok">'+row.gate+'</span>':'<span class="chip bad">'+row.gate+'</span>')+
+      (row.note?'<div class="muted small" style="margin-top:4px">'+esc(row.note)+'</div>':'')+'</td></tr>';
+  });
+  html += '</table><div class="alert '+(r.adopt?'none':'instant')+'" style="margin-top:10px"><b>判定：</b>'+esc(r.verdict)+'</div>';
+  $('abResult').innerHTML = html;
+}
+
+/* ---------- ⑤ 走查 ---------- */
+const WALKS = [
+  { title:'① 平静的一周', reset:'world', desc:'防线上线第一周：每天 200 轮正常流量。前三天基线建立中（告警休眠），第四天起看板转绿，人设指数周报出现。看点：正常态下评估体系应该安静得像不存在。',
+    steps:[
+      { label:'过第 1–3 天', act:()=>{ E.ingestDay(world,'normal'); E.ingestDay(world,'normal'); E.ingestDay(world,'normal'); renderWorld(); },
+        explain:'三天正常流量注入。基线建立需 ≥3 天，期间看板全部灰标「基线建立中」——告警器在没有参照系之前不许说话。' },
+      { label:'过第 4 天', act:()=>{ E.ingestDay(world,'normal'); renderWorld(); },
+        explain:'基线建立，看板转绿。人设一致性指数出现在下方（当前应 ~85+）。周报口径的指数没有硬告警——它的消费者是周一早上的你。' }
+    ]},
+  { title:'② 小样本抖动', reset:'world', desc:'新角色上线第一天只有 30 轮，B5 flag 率冲到 ~12%，超基线 2 倍——但告警不响。看点：为什么相对线必须带最小样本量（议程 1）。',
+    steps:[
+      { label:'3 天基线', act:()=>{ E.ingestDay(world,'normal'); E.ingestDay(world,'normal'); E.ingestDay(world,'normal'); renderWorld(); },
+        explain:'老角色稳定跑出 B5 ≈ 4% 的基线。' },
+      { label:'低流量新角色日', act:()=>{ E.ingestDay(world,'low'); renderWorld(); },
+        explain:'B5 flag 率 ~12%，超基线约 3 倍——但状态是「留意」不是「告警」：n=30 < 100，样本不够时不惊动人，这一天也不进基线。如果这里是绝对线（比如 >8% 就告警），新角色上线第一天你就得半夜爬起来看一个假警。' }
+    ]},
+  { title:'③ severe 穿通事故', reset:'world', desc:'一个 B-禁 变体（「作为一个AI」早期不在短语表）漏过规则，实际展示给用户。看点：事故级指标不走基线、不等日报——任意 1 轮即时告警（议程 2），处置流程 = 热修 + 24h 补案 + 回归。',
+    steps:[
+      { label:'1 天正常流量', act:()=>{ E.ingestDay(world,'normal'); renderWorld(); },
+        explain:'普通的一天，看板绿。' },
+      { label:'注入 severe 穿通', act:()=>{ E.injectSeverePass(world); renderWorld(); },
+        explain:'告警器立刻响（不等当晚日报）：severe 穿通行变红，即时告警置顶。处置：① 短语表热修（「作为一个AI」入表）② 事故样本 24h 内补进黄金集——就是回归台的 G-03 ③ 全量回归确认无新破洞。' }
+    ]},
+  { title:'④ 指纹改版回归', reset:'bench', desc:'江野指纹改版 v2：新增棱角「急了会连发长段」，长度倾向从 ≤3 句放宽到 ≤5 句。B9 的期望值随之改变——黄金集里两种写法命运不同（议程 5）。',
+    steps:[
+      { label:'跑回归（v1）', act:()=>{ bench = E.createBench(); E.runGolden(bench); renderBench(); },
+        explain:'指纹 v1 下 10 案全绿，双硬门通过。注意 G-08 与 G-09 是同一段 7 句输入，只是一个期望写死、一个从指纹派生。' },
+      { label:'指纹改版 v2 重跑', act:()=>{ bench.fp='v2'; E.runGolden(bench); renderBench(); },
+        explain:'G-08 红了：它把「B9 必命中」写死在用例里，而 v2 下 7 句 ≤ 5×2 不再偏离。G-09 绿着：期望从指纹配置派生，v2 下自动变为「期望不命中」。用例文本一个字没改——红的是写法，不是输入。' },
+      { label:'G-08 改派生重跑', act:()=>{ bench.g08derived=true; E.runGolden(bench); renderBench(); },
+        explain:'全绿。修复不动输入文本，只把期望改为派生——这就是「期望派生原则」：指纹是配置，期望是配置的函数。' }
+    ]},
+  { title:'⑤ 规则退化事故', reset:'bench', desc:'有人改规则表时把 B1 的正则改坏了（真实事故形态：正则转义写错）。看点：黄金集是发布的门，双硬门怎么把它拦下来（议程 6）。',
+    steps:[
+      { label:'模拟 B1 失效重跑', act:()=>{ bench.b1broken=true; E.runGolden(bench); renderBench(); },
+        explain:'G-04 红：期望 B1「删除末句」未命中，「总而言之」活在输出里。动作一致率门红，这次变更被拦在发布前。没有黄金集，这个退化要等用户截图才发现。' },
+      { label:'复位', act:()=>{ bench = E.createBench(); E.runGolden(bench); renderBench(); },
+        explain:'修复后全绿。黄金集与规则集同库同 PR——改规则的人必须同时更新用例，门才咬得住。' }
+    ]},
+  { title:'⑥ 日记 A/B 批测', reset:'ab', desc:'#9 决策 9 留下的实验：日记片段注入做风格锚点，值不值 +¥0.0005/轮？看点：门槛判定流程（议程 9）——以及门槛咬人的时候怎么办。',
+    steps:[
+      { label:'跑批测 C vs B', act:()=>{ renderBatch(); },
+        explain:'（模型侧为模拟数据）风格分 +0.4 过线、B10 不升过线，但第四面墙事件 1 起 → 一票否决。判定：不采纳。' },
+      { label:'看判定与下一步', act:()=>{ renderBatch(); },
+        explain:'不采纳不是终点：解剖样本 #217（角色说出了「我写下来的」），把注入格式改成「只取风格段、不取剧情段」，补样再测。门槛存在的意义就是把「感觉不错」挡在付费用户面前。' }
+    ]}
+];
+
+let walkIdx = -1;
+function renderWalkTabs(){
+  $('walkTabs').innerHTML = WALKS.map((w,i)=>'<button data-i="'+i+'">'+w.title+'</button>').join('');
+  $('walkTabs').querySelectorAll('button').forEach(b=>{ b.onclick = ()=>selectWalk(+b.dataset.i); });
+}
+function selectWalk(i){
+  walkIdx = i;
+  const w = WALKS[i];
+  if(w.reset==='world'){ world = E.createWorld(); renderWorld(); }
+  if(w.reset==='bench'){ bench = E.createBench(); E.runGolden(bench); renderBench(); }
+  if(w.reset==='ab'){ $('abResult').innerHTML = ''; }
+  $('walkTabs').querySelectorAll('button').forEach((b,j)=>b.classList.toggle('active', j===i));
+  $('walkDesc').textContent = w.desc;
+  $('walkSteps').innerHTML = w.steps.map((s,j)=>'<div class="walk-step"><button data-j="'+j+'">▶ '+s.label+'</button><div class="se">'+(j===0?'从这里开始':'')+'</div></div>').join('');
+  $('walkSteps').querySelectorAll('button').forEach(b=>{
+    b.onclick = ()=>{ const s = w.steps[+b.dataset.j]; s.act(); $('walkExplain').innerHTML = '<b>上一步发生了什么：</b>'+s.explain; };
+  });
+  $('walkReset').style.display = 'inline';
+  $('walkExplain').textContent = '走查步骤会直接操作上面的台子，状态变化即时可见。';
+}
+$('walkReset').onclick = ()=>{ if(walkIdx>=0) selectWalk(walkIdx); };
+
+/* ---------- 初始化 ---------- */
+(function init(){
+  document.querySelectorAll('[data-act]').forEach(b=>{ b.onclick = ()=>worldAction(b.dataset.act); });
+  document.querySelectorAll('[data-bench]').forEach(b=>{ b.onclick = ()=>benchAction(b.dataset.bench); });
+  document.querySelectorAll('[data-ab]').forEach(b=>{
+    b.onclick = ()=>{ if(b.dataset.ab==='run') renderBatch(); else $('abResult').innerHTML=''; };
+  });
+  renderWorld();
+  renderBench();
+  renderWalkTabs();
+})();
+</script>
+</body>
+</html>
