@@ -126,7 +126,7 @@
 <div class="intro">
   <p><b>这个原型回答的问题：</b>双代币经济的服务端形状——蓝瓶/红瓶账本怎么记（批次、月底过期、扣减顺序、并发安全）、订阅状态机怎么转（开通/续费/取消/过期/退款）、支付怎么下单发货（首发仅 Apple IAP）、退款坏账怎么收、每日上限与权益怎么配置化、账本怎么审计——<b>是否经得起真实场景的推敲</b>。模型写在下面这个可点的模拟器里：点一遍，比在纸上推理一遍更容易发现「我以为不是这样」。</p>
   <p><b>怎么用：</b>第一屏是<b>当前状态</b>与<b>流水账</b>，每次点击后重渲染；「自由试手」随便乱点（包括故意搞破坏：并发双扣、通知重放、退款）；「走查」是七个预设场景，逐步点；最后的「设计草案 + 批评议程」是要拍板的部分。</p>
-  <p class="small muted"><b>已定前提（不在本原型讨论范围）：</b>#10 付费结构——订阅单档 连续包月 ¥15（蓝瓶月配 150）+ 周卡 ¥8（蓝瓶 40）；红瓶 = 充值 + 签到 5/日、永久；1 元 = 10 瓶；旗舰轮 5 瓶、超额标准轮 1 瓶；每日标准轮免费 15 / 订阅 60；权益分档（角色位 2→10、MemoryEvent 200→2,000、Pinned 2k→4k、密度上限 中→高）。#11 首发范围：支付仅 Apple IAP，微信/支付宝留接口。#7：全部数值服务端可配置。模拟时间记作 <b>M月·D日</b>，每月 30 天。</p>
+  <p class="small muted"><b>已定前提（不在本原型讨论范围）：</b>#10 付费结构——订阅单档 连续包月 ¥15（蓝瓶月配 150）+ 周卡 ¥8（蓝瓶 40）；红瓶 = 充值 + 签到 5/日、永久；1 元 = 10 瓶；旗舰轮 5 瓶、超额标准轮 1 瓶；每日标准轮免费 15 / 订阅 60；权益分档（角色位 2→10、MemoryEvent 200→2,000、Pinned 2k→4k、密度上限 中→高）。#11 首发范围：支付仅 Apple IAP，微信/支付宝留接口。#7：全部数值服务端可配置。模拟时间记作 <b>M月·D日</b>，每月 30 天。<b>2026-12-04 拍板</b>：蓝瓶过期 = <b>发放起 30 天滚动</b>（批评议程第 1 条，覆盖 #10 的「自然月底」字面；否决理由 = 连续包月按开通周年续费，自然月下 25 号开通的用户每个批次都只有 ~5 天寿命）。</p>
 </div>
 
 <h2>① 当前状态</h2>
@@ -222,8 +222,9 @@
   <h4>时间与审计</h4>
   <div class="btns">
     <button class="time" onclick="act({type:'next_day'})">跨天 →</button>
+    <button class="time" onclick="act({type:'advance_days',days:7})">快进 7 天 →</button>
+    <button class="time" onclick="act({type:'advance_days',days:30})">快进 30 天 →</button>
     <button class="time" onclick="act({type:'goto_day',day:25})">跳到本月 25 号</button>
-    <button class="time" onclick="act({type:'month_end'})">跨过月末 → 次月 1 号（跑过期任务）</button>
     <button class="time" onclick="act({type:'reconcile'})">账本对账</button>
     <button class="time" onclick="act({type:'add_profile'})">新建角色档案</button>
     <button class="time" onclick="resetAll()">重置全部</button>
@@ -245,10 +246,10 @@
 <table>
   <tr><th style="width:140px">件</th><th>形状</th></tr>
   <tr><td><span class="rid">ledger_entry</span></td><td>只追加流水：<code>(entry_id, account_id, token 蓝|红, delta, reason_code, ref_id, blue_after, red_after, created_at)</code>。<b>余额永远可以由流水重放得出</b>；钱包行只是物化缓存。<code>UNIQUE(account_id, ref_id)</code> 是全部幂等的底座：支付 transactionId、客户端请求的 Idempotency-Key 都落在这里。</td></tr>
-  <tr><td><span class="rid">blue_lot</span></td><td>蓝瓶不是单个数字，是<b>批次</b>：<code>(lot_id, account_id, granted, remaining, expires_at, source)</code>。订阅发放即建档一个批次，到期日 = 发放所在自然月的月底 23:59（#10「月底过期」）。首发任一账号活跃批次 ≤2，模型成本几乎为零，但过期与退款追回的语义因此准确。</td></tr>
+  <tr><td><span class="rid">blue_lot</span></td><td>蓝瓶不是单个数字，是<b>批次</b>：<code>(lot_id, account_id, granted, remaining, expires_at, source)</code>。订阅发放即建档一个批次，到期日 = <b>发放时刻 +30 天</b>（滚动过期，2026-12-04 拍板，覆盖 #10「月底过期」字面，否决理由见批评议程 1）。模型成本几乎为零，但滚动过期与退款追回的语义因此准确。</td></tr>
   <tr><td><span class="rid">消耗顺序</span></td><td>蓝瓶先于红瓶；蓝瓶内部按 <code>expires_at</code> 升序（临期先扣），同到期按发放先后。不足部分接红瓶；红瓶仍不足 → <b>整体失败，无部分扣款</b>（旗舰轮 5 瓶不够就是不够，不拆）。</td></tr>
   <tr><td><span class="rid">并发</span></td><td>单账户单写者：事务内 <code>SELECT ... FOR UPDATE</code> 锁账户钱包行，校验→扣批次→写流水→更新物化，同一事务提交。重试与并发都撞唯一约束或行锁，<b>不可能超扣、不可能负余额</b>。Go 服务端单进程内也可再加账户级 mutex 做第一道，DB 行锁是底线。</td></tr>
-  <tr><td><span class="rid">月底过期任务</span></td><td>双保险：每月 1 号批量任务扫描 <code>expires_at &lt; now</code> 的批次、写「月底过期」流水清零；消耗/读取路径上再做惰性校验（任务挂了也不会多发）。本原型「跨过月末」按钮即演示。</td></tr>
+  <tr><td><span class="rid">过期任务</span></td><td>双保险：<b>每日</b>批量任务扫描 <code>expires_at &lt; now</code> 的批次、写「滚动过期」流水清零；消耗/读取路径上再做惰性校验（任务挂了也不会多发）。本原型「快进 N 天」按钮即演示逐日扫描。</td></tr>
 </table>
 
 <h3>4.2 订阅状态机（连续包月与周卡共用一台，仅周期与配额不同）</h3>
@@ -263,12 +264,12 @@
 </table>
 <table>
   <tr><th>事件</th><th>前置状态</th><th>迁移</th><th>副作用</th></tr>
-  <tr><td>开通</td><td>free / expired</td><td>→ active</td><td>发蓝瓶批次（包月 150 / 周卡 40，到期=当月底）；权益升档；软锁角色解锁</td></tr>
-  <tr><td>续费成功</td><td>active / cancelled / billing_retry</td><td>→ active</td><td>周期延长；发新一批蓝瓶（到期=当月底，可与上批并存）</td></tr>
+  <tr><td>开通</td><td>free / expired</td><td>→ active</td><td>发蓝瓶批次（包月 150 / 周卡 40，到期=发放 +30 天）；权益升档；软锁角色解锁</td></tr>
+  <tr><td>续费成功</td><td>active / cancelled / billing_retry</td><td>→ active</td><td>周期延长；发新一批蓝瓶（到期=发放 +30 天，与上批短暂并存，临期先扣）</td></tr>
   <tr><td>取消自动续费</td><td>active</td><td>→ cancelled</td><td>仅标记，<b>不动权益</b></td></tr>
   <tr><td>扣款失败</td><td>active</td><td>→ billing_retry</td><td>记宽限截止日；接 Apple <code>DID_FAIL_TO_RENEW</code></td></tr>
   <tr><td>宽限内恢复</td><td>billing_retry</td><td>→ active</td><td>—</td></tr>
-  <tr><td>到期</td><td>cancelled / billing_retry 超宽限</td><td>→ expired</td><td>权益回落免费档；超量角色位<b>软锁不删除</b>；<b>已发放蓝瓶不提前清零</b>，活到自然月底（见批评议程 2）</td></tr>
+  <tr><td>到期</td><td>cancelled / billing_retry 超宽限</td><td>→ expired</td><td>权益回落免费档；超量角色位<b>软锁不删除</b>；<b>已发放蓝瓶不提前清零</b>，活到批次自身到期日（见批评议程 2）</td></tr>
   <tr><td>退款</td><td>active / cancelled / billing_retry</td><td>→ refunded</td><td>见 4.4</td></tr>
 </table>
 
@@ -292,7 +293,7 @@
 <h3>4.5 每日上限与权益的服务端配置化</h3>
 <table>
   <tr><th style="width:140px">件</th><th>形状</th></tr>
-  <tr><td><span class="rid">config 表</span></td><td><code>(key, value, version, updated_at)</code> + 进程内缓存，版本号变更即失效。每月复核（#3 决议）。key 草案：<code>flagship_cost=5</code>、<code>over_standard_cost=1</code>、<code>daily_rounds.free=15</code>、<code>daily_rounds.sub=60</code>、<code>checkin_red=5</code>、<code>packs=[6/60, 30/330, 68/780, 128/1540]</code>、<code>monthly.price=15, monthly.blue=150</code>、<code>weekly.price=8, weekly.blue=40</code>、<code>entitlements.free/sub={slots, memory_events, pinned_chars, density_cap}</code>、<code>billing_grace_days=3</code>。<b>改价格/改上限不动代码</b>。</td></tr>
+  <tr><td><span class="rid">config 表</span></td><td><code>(key, value, version, updated_at)</code> + 进程内缓存，版本号变更即失效。每月复核（#3 决议）。key 草案：<code>flagship_cost=5</code>、<code>over_standard_cost=1</code>、<code>daily_rounds.free=15</code>、<code>daily_rounds.sub=60</code>、<code>checkin_red=5</code>、<code>packs=[6/60, 30/330, 68/780, 128/1540]</code>、<code>monthly.price=15, monthly.blue=150</code>、<code>weekly.price=8, weekly.blue=40</code>、<code>blue_ttl_days=30</code>、<code>entitlements.free/sub={slots, memory_events, pinned_chars, density_cap}</code>、<code>billing_grace_days=3</code>。<b>改价格/改上限不动代码</b>。</td></tr>
   <tr><td><span class="rid">每日计数</span></td><td><code>daily_counter(account_id, day, std_rounds_used)</code>，行 upsert 原子自增，按日自然翻篇、<b>没有重置任务</b>；时区定死 Asia/Shanghai。超限 → 引导代币抵扣（1 瓶/轮）或等次日。</td></tr>
 </table>
 
@@ -308,13 +309,13 @@
 
 <h2>⑤ 批评议程 · 九条（每条附我的倾向）</h2>
 <div class="agenda">
-  <div class="card"><div class="q"><b>1 · 蓝瓶按「自然月底」过期，与开通日错位。</b>25 号开通，首批 150 瓶 5 天后就过期（走查⑤可体验）。替代方案 = 发放起 30 天滚动过期。</div><div class="lean">倾向：首发按自然月（与 Tipsy 语义对齐、过期任务最简单、心智「月配」一致），首购转化与首月消耗数据出来后再评滚动。批次模型已预留临期先扣，改政策不改模型。</div></div>
-  <div class="card"><div class="q"><b>2 · 订阅到期后，已发放未用完的蓝瓶怎么处理？</b>提前清零（保守）还是活到自然月底（大方）？</div><div class="lean">倾向：活到自然月底。已给出的东西收回体感极差，#10 经济账里蓝瓶最坏成本 ¥2.3/月，买得起。</div></div>
+  <div class="card"><div class="q"><b>1 · 蓝瓶过期：自然月底 vs 发放起 30 天滚动。</b> <span class="chip active">已定 · 2026-12-04</span></div><div class="q" style="margin-top:6px">定：<b>发放起 30 天滚动过期</b>。决定性理由 = 连续包月按开通周年续费，自然月下 25 号开通的用户<b>每个</b>批次都只有 ~5 天寿命——永久性双档待遇，不是首月边角；滚动下批次生命 = 订阅周期，人人满 30 天。自然月方案否决。</div><div class="lean">原倾向（自然月首发）作废。模型零改动：批次 expires_at 改一行赋值，过期任务改每日扫描，临期先扣从预留变刚需（走查③可见）。代价 = 失去集体性「月底清零时刻」，换每用户个人过期倒计时；首发零通知（#12），倒计时只在应用内呈现。另留观察项：周卡稳态在效约 170 瓶 &gt; 包月 150，权益页需把「周卡更划算」呈现为刻意为之。</div></div>
+  <div class="card"><div class="q"><b>2 · 订阅到期后，已发放未用完的蓝瓶怎么处理？</b>提前清零（保守）还是活到批次自身到期日（大方）？</div><div class="lean">倾向：活到批次自身到期日（随第 1 条滚动化，原为「活到自然月底」）。已给出的东西收回体感极差，#10 经济账里蓝瓶最坏成本 ¥2.3/月，买得起。</div></div>
   <div class="card"><div class="q"><b>3 · 扣款失败宽限期要不要进 MVP？</b>宽限内权益保留 = 白用几天的成本；直接 expired = 误伤续费失败的真实用户（苹果卡单很常见）。</div><div class="lean">倾向：状态机保留 billing_retry，MVP 宽限 3 天权益不掉，对接 Apple GRACE_PERIOD / DID_FAIL_TO_RENEW。成本是个位数轮次的模型调用。</div></div>
   <div class="card"><div class="q"><b>4 · 坏账处置力度。</b>余额为负（简单粗暴）还是坏账单列 + risk_flag（温和）？</div><div class="lean">倾向：余额永不为负、坏账单列；阈值（≥¥30 或 ≥2 次）进人工复核，不自动封号；CONSUMPTION_REQUEST 回传消耗数据让苹果自己拒恶意退款。独立开发者没有风控人力，别把误伤做成自动的。</div></div>
   <div class="card"><div class="q"><b>5 · 权益回收时超量角色位 = 软锁不删除。</b>锁定的角色只读、不可新对话，重新订阅即解锁。</div><div class="lean">倾向确认。删除用户角色是不可逆伤害；软锁同时是续费动机。</div></div>
-  <div class="card"><div class="q"><b>6 · 蓝瓶用批次模型而不是「单余额 + 到期日」。</b></div><div class="lean">倾向批次：任一时刻活跃批 ≤2，成本几乎为零，但月底过期、退款追回、未来滚动过期三个语义全部自然成立；单余额模型在退款追回时说不清「追回的是哪个月给的」。</div></div>
-  <div class="card"><div class="q"><b>7 · 周卡蓝瓶 40 也按自然月底过期？</b>周卡 28 号开通，40 瓶 2 天后过期，卡还活着。</div><div class="lean">倾向：与月卡同规则，保持一致简单；边角案例记运营观察，周卡本质是 ¥8 试错装，预期 7 天内用完。</div></div>
+  <div class="card"><div class="q"><b>6 · 蓝瓶用批次模型而不是「单余额 + 到期日」。</b></div><div class="lean">倾向批次：任一时刻活跃批 ≤2，成本几乎为零，但滚动过期与退款追回两个语义因此自然成立，临期先扣在滚动下承担真实工作；单余额模型在退款追回时说不清「追回的是哪个月给的」。</div></div>
+  <div class="card"><div class="q"><b>7 · 周卡蓝瓶 40 的过期规则。</b> <span class="chip active">已定 · 随第 1 条</span></div><div class="q" style="margin-top:6px">周卡批次同样发放 +30 天滚动过期。原担忧（自然月下 28 号开通、40 瓶 2 天后过期）随滚动化消失；周卡批次并存成为常态（见第 1 条观察项）。</div></div>
   <div class="card"><div class="q"><b>8 · 每日计数按 (account, day) 行原子自增、自然翻篇。</b>没有重置任务，时区定死 Asia/Shanghai。</div><div class="lean">倾向确认。跨时区用户看到的是北京时间 0 点翻篇，首发国内渠道可接受。</div></div>
   <div class="card"><div class="q"><b>9 · 防刷深度。</b>MVP 只做幂等 + 签到唯一 + 苹果验签 + risk_flag + 信号日志，够不够？</div><div class="lean">倾向够：首发唯一可刷的免费供给是签到 5 红瓶（≈¥0.5/日），刷它的动机要等多设备养号才成立；那时风险信号日志已经有数据，再上设备指纹不迟。</div></div>
 </div>
@@ -326,7 +327,7 @@ const CONFIG = {
   monthly:{price:15, blue:150, days:30},
   weekly:{price:8, blue:40, days:7},
   checkinRed:5, flagshipCost:5, overStandardCost:1,
-  billingGraceDays:3,
+  billingGraceDays:3, blueTtlDays:30,
   tiers:{
     free:{dailyRounds:15, profileSlots:2, memoryEvents:200, pinnedK:2, densityCap:'中'},
     sub:{dailyRounds:60, profileSlots:10, memoryEvents:2000, pinnedK:4, densityCap:'高'},
@@ -356,16 +357,35 @@ function createEconomy(){
     S.ledger.push({id:S.seq++, date:date(), token, delta, reason, ref:ref||'—', blue:blueTotal(), red:S.red});
   }
   function grantBlue(amount, source){
-    const lot = {id:'B'+(S.lotSeq++), granted:amount, remaining:amount, expMonth:S.month, source};
+    const lot = {id:'B'+(S.lotSeq++), granted:amount, remaining:amount, expAbs:abs()+CONFIG.blueTtlDays-1, source};
     S.blueLots.push(lot);
     entry('蓝瓶','+'+amount, source, 'grant-'+lot.id);
-    ev('蓝瓶批次 '+lot.id+' 到账：+'+amount+'（'+source+'，M'+S.month+' 月底过期）。');
+    ev('蓝瓶批次 '+lot.id+' 到账：+'+amount+'（'+source+'，发放起 '+CONFIG.blueTtlDays+' 天滚动过期，有效期至 '+fmtAbs(lot.expAbs)+'）。');
+  }
+  function scanExpired(){
+    const doomed = S.blueLots.filter(l=>l.expAbs < abs());
+    if (!doomed.length) return;
+    S.blueLots = S.blueLots.filter(l=>l.expAbs >= abs());
+    for (const l of doomed){
+      if (l.remaining>0) entry('蓝瓶','-'+l.remaining,'滚动过期清零（批次 '+l.id+'）','job-expire-'+l.id);
+      ev('批次 '+l.id+' 发放满 '+CONFIG.blueTtlDays+' 天到期：'+l.remaining+' 瓶清零，写「滚动过期」流水。每日扫描 + 消耗路径惰性校验双保险。', true);
+    }
+  }
+  function advanceOneDay(){
+    S.day++;
+    if (S.day>30){ S.day=1; S.month++; }
+    S.stdUsed=0;
+    scanExpired();
+    if (S.sub.status==='billing_retry' && abs()>S.sub.graceUntil){
+      S.sub.status='expired';
+      revoke('宽限 '+CONFIG.billingGraceDays+' 天耗尽：billing_retry → expired');
+    }
   }
   function spend(cost, label, quiet){
     const total = blueTotal()+S.red;
     if (total < cost){ if(!quiet) ev(label+'：需 '+cost+' 瓶，全部余额只有 '+total+' 瓶——整体失败，无部分扣款。', true); return false; }
     let need = cost;
-    S.blueLots.sort((a,b)=> a.expMonth-b.expMonth || a.id.localeCompare(b.id));
+    S.blueLots.sort((a,b)=> a.expAbs-b.expAbs || a.id.localeCompare(b.id));
     const used=[];
     for (const l of S.blueLots){ if(need<=0) break; const t=Math.min(l.remaining,need); if(t>0){ l.remaining-=t; need-=t; used.push(l.id+'×'+t); } }
     const blueUsed = cost-need;
@@ -494,28 +514,19 @@ function createEconomy(){
       S.lastPack = null;
     },
     next_day(){
-      if (S.day>=30){ ev('本月已到 30 号，请用「跨过月末」。', true); return; }
-      S.day++; S.stdUsed=0;
-      ev('跨天 → '+date()+'：daily_counter 按 (账号, 日) 翻篇（今日 0/'+ent().dailyRounds+'），签到可再来一次。没有任何重置任务。');
-      if (S.sub.status==='billing_retry' && abs()>S.sub.graceUntil){
-        S.sub.status='expired';
-        revoke('宽限 '+CONFIG.billingGraceDays+' 天耗尽：billing_retry → expired');
-      }
+      advanceOneDay();
+      S.events.unshift({m:'跨天 → '+date()+'：daily_counter 按 (账号, 日) 翻篇（今日 0/'+ent().dailyRounds+'），签到可再来一次；过期任务每日扫描。', bad:false});
+    },
+    advance_days(a){
+      const from = date();
+      for (let i=0;i<a.days;i++) advanceOneDay();
+      S.events.unshift({m:'快进 '+a.days+' 天：'+from+' → '+date()+'（逐日推进：计数翻篇、每日过期扫描、宽限检查都在内）。', bad:false});
     },
     goto_day(a){
       if (S.day>=a.day){ ev('只能往后跳。', true); return; }
       S.day = a.day;
+      scanExpired();
       ev('时间来到 '+date()+'。');
-    },
-    month_end(){
-      S.month++; S.day=1; S.stdUsed=0;
-      ev('跨过月末 → '+date()+'，每日/每月任务启动：');
-      const doomed = S.blueLots.filter(l=>l.expMonth < S.month);
-      const total = doomed.reduce((a,l)=>a+l.remaining,0);
-      if (!doomed.length || total===0){ ev('过期任务扫描：无到期批次。'); return; }
-      S.blueLots = S.blueLots.filter(l=>l.expMonth>=S.month);
-      entry('蓝瓶','-'+total,'月底过期（过期任务）','job-expire-M'+(S.month-1));
-      ev('批次 '+doomed.map(l=>l.id).join('、')+' 到期清零：'+total+' 瓶写「月底过期」流水。消耗路径上另有惰性校验兜底，任务挂了也不会多发。', true);
     },
     reconcile(){
       let b=0,r=0;
@@ -563,7 +574,7 @@ function render(){
   // 钱包
   let w='';
   if (!S.blueLots.length) w+='<div class="small muted">蓝瓶：无批次</div>';
-  for (const l of S.blueLots) w+='<div class="lot"><span><b>'+l.id+'</b> 剩 '+l.remaining+'/'+l.granted+'（'+l.source+'）</span><span class="exp">M'+l.expMonth+' 底过期</span></div>';
+  for (const l of S.blueLots) w+='<div class="lot"><span><b>'+l.id+'</b> 剩 '+l.remaining+'/'+l.granted+'（'+l.source+'）</span><span class="exp">有效期至 '+H.fmtAbs(l.expAbs)+'</span></div>';
   w+='<div class="red-bal"><span><b>红瓶</b>（永久）</span><span>'+S.red+'</span></div>';
   w+='<div class="st-row" style="margin-top:6px"><span class="k">合计</span><span><b>'+(H.blueTotal()+S.red)+' 瓶</b></span></div>';
   $('stLots').innerHTML = w;
@@ -592,22 +603,22 @@ const WALKS = [
       {label:'超额标准轮（成功）', act:{type:'over_standard'}, ex:'红瓶 -1。代币只买峰值时刻，日常对话不要钱（#10 的用途边界）。'},
       {label:'跨天', act:{type:'next_day'}, ex:'计数与签到按日翻篇：daily_counter 的 key 里带日期，没有重置任务。'},
     ]},
-  { title:'② 订阅 happy path', desc:'连续包月全链路：验签发货 → 权益升档 + 蓝瓶批次到账 → 消耗先扣蓝 → 月末批次过期 → 续费发新批。',
+  { title:'② 订阅 happy path', desc:'连续包月全链路：验签发货 → 权益升档 + 蓝瓶批次到账 → 消耗先扣蓝 → 批次活满 30 天到期 → 续费发新批。',
     steps:[
-      {label:'开通连续包月 ¥15', act:{type:'subscribe',plan:'monthly'}, ex:'StoreKit 2 的 JWS 服务端验签、transactionId 幂等发货、流水与权益同事务。蓝瓶批次 B1（150）到账，到期=当月底。'},
+      {label:'开通连续包月 ¥15', act:{type:'subscribe',plan:'monthly'}, ex:'StoreKit 2 的 JWS 服务端验签、transactionId 幂等发货、流水与权益同事务。蓝瓶批次 B1（150）到账，有效期至发放 +30 天。'},
       {label:'旗舰轮 · 5 瓶', act:{type:'flagship'}, ex:'5 瓶全走蓝瓶批次——蓝先扣，红不动。'},
       {label:'超额标准轮 · 1 瓶', act:{type:'over_standard'}, ex:'1 瓶也走蓝瓶。订阅 60 轮的日内额度另算，这是额度之外的抵扣。'},
       {label:'打满今日轮', act:{type:'fill_daily'}, ex:'订阅档上限 60（配置 daily_rounds.sub=60）。'},
-      {label:'跨过月末', act:{type:'month_end'}, ex:'B1 剩余到期清零，写「月底过期」流水。这就是月底过期的代价面——囤不住。'},
-      {label:'续费成功', act:{type:'renew'}, ex:'新批次到账（到期=新月月底），周期延长 30 天。若旧批还有剩余，会先被月末任务清掉——开通日错位见批评议程 1。'},
+      {label:'快进 30 天', act:{type:'advance_days',days:30}, ex:'B1 从 M1·D1 活到 M1·D30，在 M2·D1 的每日扫描中到期清零——活满 30 天，与跨不跨月无关。'},
+      {label:'续费成功', act:{type:'renew'}, ex:'新批次到账（到期 = 本次发放 +30 天）。滚动过期下批次生命 = 订阅周期，旧批死、新批生，严丝合缝。'},
     ]},
-  { title:'③ 批次并存与扣减顺序', desc:'周卡开通又续费，两个蓝瓶批次并存；消耗「临期先扣、同到期按发放先后」；蓝瓶打空后红瓶接扣。',
+  { title:'③ 批次并存与扣减顺序', desc:'周卡开通后第 7 天续费：两个批次并存、到期日相差 7 天。消耗「临期先扣」真正干活；蓝瓶打空后红瓶接扣。',
     steps:[
-      {label:'开通周卡 ¥8', act:{type:'subscribe',plan:'weekly'}, ex:'批次 B1（40 瓶）到账。'},
-      {label:'周卡续费', act:{type:'renew'}, ex:'批次 B2（40 瓶）到账——两批并存，各自 40。'},
-      {label:'旗舰轮 · 5 瓶', act:{type:'flagship'}, ex:'全走 B1：同到期按发放先后。'},
+      {label:'开通周卡 ¥8', act:{type:'subscribe',plan:'weekly'}, ex:'批次 B1（40 瓶，有效期至 +30 天）到账。'},
+      {label:'快进 7 天', act:{type:'advance_days',days:7}, ex:'B1 已用掉 7 天寿命。'},
+      {label:'周卡续费', act:{type:'renew'}, ex:'批次 B2（40 瓶）到账——两批并存，B2 比 B1 晚 7 天到期。滚动过期下到期日终于不再相同。'},
       {label:'充值 ¥6 = 60 瓶', act:{type:'topup',pack:0}, ex:'红瓶 60 垫底，蓝瓶照旧先扣。'},
-      {label:'连打旗舰轮，打空蓝瓶', act:{type:'flagship_until_blue_out'}, ex:'看流水：B1 耗尽后才动 B2——扣减顺序在流水里一清二楚。'},
+      {label:'连打旗舰轮，打空蓝瓶', act:{type:'flagship_until_blue_out'}, ex:'看流水：B1 耗尽才动 B2——按 expires_at 升序临期先扣，它决定哪批先死、哪批能多用 7 天。'},
       {label:'再一轮旗舰轮', act:{type:'flagship'}, ex:'蓝瓶空了：红瓶接扣（流水注明「蓝尽接红」）。'},
     ]},
   { title:'④ 取消与到期：权益回收 + 角色位软锁', desc:'订阅中建满 5 个角色 → 取消自动续费（权益不动）→ 到期 → 免费档回收：超出的 3 个角色软锁不删除；蓝瓶活到月底。',
@@ -619,14 +630,14 @@ const WALKS = [
       {label:'取消自动续费', act:{type:'cancel_renew'}, ex:'cancelled 只是标记：日轮仍 60、角色位仍 10、消耗照常。'},
       {label:'旗舰轮（照常）', act:{type:'flagship'}, ex:'取消 ≠ 立刻失去，权益保留到本期末。'},
       {label:'到期（不续）', act:{type:'expire'}, ex:'回落免费档：角色位 10→2，超出 3 个软锁（只读不可新对话、不删除）；蓝瓶批次不提前清零。'},
-      {label:'跨过月末', act:{type:'month_end'}, ex:'此刻蓝瓶才被自然月底清掉（批评议程 2 的倾向）。'},
+      {label:'快进 30 天', act:{type:'advance_days',days:30}, ex:'蓝瓶按批次自身到期日清零——订阅早已 expired，批次死活与订阅状态无关（批评议程 2）。'},
     ]},
-  { title:'⑤ 开通日与月底错位', desc:'25 号才开通包月：150 瓶的批次 5 天后就到期。「自然月底过期」的痛点演示——这是批评议程第 1 条要你拍板的。',
+  { title:'⑤ 滚动过期：25 号开通也活满 30 天', desc:'旧规则（自然月底过期）下 25 号开通是最痛的场景：批次 5 天就死，且按开通周年续费每月如此。滚动 30 天后任何一天开通都活满 30 天——批评议程第 1 条已据此拍板。',
     steps:[
       {label:'时间跳到 25 号', act:{type:'goto_day',day:25}, ex:''},
-      {label:'开通连续包月 ¥15', act:{type:'subscribe',plan:'monthly'}, ex:'批次到期日 = 发放所在自然月的月底：M1 底。还剩 5 天。'},
-      {label:'旗舰轮 · 5 瓶', act:{type:'flagship'}, ex:'正常消耗。'},
-      {label:'跨过月末', act:{type:'month_end'}, ex:'剩余 ~145 瓶只活了 5 天就清零——用户会骂吗？替代方案（发放起 30 天滚动）与我的倾向见批评议程 1。'},
+      {label:'开通连续包月 ¥15', act:{type:'subscribe',plan:'monthly'}, ex:'批次有效期至 M2·D24：发放 +30 天，与自然月无关。'},
+      {label:'快进 7 天', act:{type:'advance_days',days:7}, ex:'跨过了月末（现在 M2·D2），批次纹丝不动——旧规则下它在 M1 底就被清零了。'},
+      {label:'快进 30 天', act:{type:'advance_days',days:30}, ex:'批次在 M2·D25 的每日扫描中到期：活满 30 天，一天不多一天不少，任何开通日同等待遇。'},
     ]},
   { title:'⑥ 退款与坏账', desc:'开通 → 消耗 → 苹果退款：权益立即回收、未消耗蓝瓶追回、已消耗记坏账 + risk_flag。余额永不为负。',
     steps:[
