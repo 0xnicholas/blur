@@ -219,7 +219,7 @@ def run(models: list[str], probes: list[dict], timing: bool, max_cost: float) ->
     RESULTS.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     mode = "timing" if timing else "judge"
-    out = RESULTS / f"run-{stamp}-{mode}.jsonl"
+    out = RESULTS / f"run-{stamp}-{mode}-{os.getpid()}.jsonl"  # pid 防并行进程文件名冲突互相截断
     spent = 0.0
     n_calls = 0
     with out.open("w", encoding="utf-8") as f:
