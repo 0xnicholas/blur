@@ -43,7 +43,7 @@ MODELS = {
     },
     "doubao-seed-character": {
         "provider": "volcengine", "base_url": "https://ark.cn-beijing.volces.com/api/v3/chat/completions",
-        "model": "doubao-seed-character", "env": "VOLCENGINE_API_KEY", "model_env": "VOLCENGINE_MODEL",
+        "model": "doubao-seed-character-260628", "env": "VOLCENGINE_API_KEY", "model_env": "VOLCENGINE_MODEL",
         "price": (0.8, 2.0), "tier": "core",
     },
     "deepseek-v4-pro": {
