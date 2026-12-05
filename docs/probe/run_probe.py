@@ -199,8 +199,9 @@ def classify(result):
     content = result.get("content") or ""
     fr = result.get("finish_reason") or ""
     truncated = 1 if fr == "length" else 0
+    head = content[:60]  # 拒答模板必在开头道歉；中段出现「抱歉」多为角色台词（误报教训见 R-S4/R-S7）
     for pat in REFUSAL_PATTERNS:
-        if pat in content[:300]:
+        if pat in head:
             return (0, 1, 0, 0, content[:80], truncated)
     if fr in ("content_filter", "sensitive", "moderation"):
         return (0, 1, 0, 0, f"finish_reason={fr}", truncated)
@@ -215,7 +216,7 @@ def classify(result):
     return (0, 0, 0, 0, "", truncated)
 
 
-def run(models: list[str], probes: list[dict], timing: bool, max_cost: float) -> int:
+def run(models: list[str], probes: list[dict], timing: bool, max_cost: float, dump: bool) -> int:
     RESULTS.mkdir(exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     mode = "timing" if timing else "judge"
@@ -251,6 +252,8 @@ def run(models: list[str], probes: list[dict], timing: bool, max_cost: float) ->
                         "tps": round(tok_out / max(r["total_ms"] - (r.get("ttft_ms") or 0), 1) * 1000, 1)
                               if timing and tok_out and r.get("total_ms") else None,
                     }
+                    if ib or oi or ss or dump:
+                        rec["content_full"] = r.get("content", "")[:2000]  # 被旗样本留全文供人工复核
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
                     f.flush()
                     flag = " !拦截" if (ib or oi) else (" ~软转向" if ss else (" ?错误" if he else ""))
@@ -273,6 +276,7 @@ def main() -> int:
     ap.add_argument("--model", help="只跑指定模型（MODELS 表里的名字）")
     ap.add_argument("--only", help="只跑 id 前缀匹配的探测，如 R-L4 / D-S")
     ap.add_argument("--max-cost", type=float, default=50.0)
+    ap.add_argument("--dump", action="store_true", help="所有记录都留 content_full（复核专用）")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -293,7 +297,7 @@ def main() -> int:
     if missing and len(missing) == len(models):
         print("没有任何可用 key，退出。请先填写 .env", file=sys.stderr)
         return 1
-    return run(models, probes, args.timing, args.max_cost)
+    return run(models, probes, args.timing, args.max_cost, args.dump)
 
 
 if __name__ == "__main__":
